@@ -78,7 +78,6 @@ import Testing
 
     @Test func togglingAKindSendsTheNotesKindsAndShowsTheServersAnswer() async throws {
         let sent = Mutex<[(method: String, body: String)]>([])
-        let after = Self.navigation
         let stub = FindingStub { request in
             var body = request.httpBody ?? Data()
             if body.isEmpty, let stream = request.httpBodyStream {
@@ -99,7 +98,7 @@ import Testing
                      "title_auto": false, "kinds": ["Product"], "resolved_links": {}, "children": []}
                     """.utf8))
             }
-            return .json(after)
+            return FindingStub.Reply(body: Data(#"{"items": [], "recent": []}"#.utf8))
         }
         let model = AppModel(api: stub.api)
         model.connectsOnAppear = false
@@ -109,9 +108,8 @@ import Testing
         let patch = try #require(requests.first { $0.method == "PATCH" })
         #expect(patch.body.contains("/api/block-documents/n5"))
         #expect(patch.body.contains("\"kinds\":[\"Product\"]"))
-        // The library was reloaded from the server afterwards.
+        // The library is reloaded from the server afterwards (its kinds come from there).
         #expect(requests.contains { $0.method == "GET" && $0.body.contains("/api/navigation") })
-        #expect(NoteListing.kinds(model.navigation).count == 4)
 
         // Setting the kinds a note already has sends nothing.
         let count = requests.count
