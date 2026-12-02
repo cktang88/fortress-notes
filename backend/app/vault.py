@@ -3,7 +3,7 @@
 Each note is ``<folder>/<subfolder>/<title>.md``, the folders being the note's
 Fortress folders; stored files stay in ``assets/`` and are embedded with paths
 relative to the note. Front matter uses only plain keys (``title``, ``aliases``,
-``created``, ``updated``, ``id``, ``source``, ``picture_text``). The vault is a
+``created``, ``updated``, ``id``, ``kind``, ``source``, ``picture_text``). The vault is a
 one-way export: nothing reads it back as Fortress notes. Note links are wikilinks by file name, the
 shortest name that is unique in the vault, as Obsidian writes them.
 
@@ -167,6 +167,10 @@ def front_matter(tree: dict[str, Any], stem: str | None,
     meta["created"] = _plain(tree["created_at"])
     meta["updated"] = _plain(tree["updated_at"])
     meta["id"] = tree["id"]
+    if tree.get("kinds"):
+        # What the note is (Book, Restaurant, ...): app/kinds.py. A list property,
+        # which Obsidian shows and filters like any other.
+        meta["kind"] = list(tree["kinds"])
     if source_url:
         # What web clippers (Obsidian's included) call the page a note came from.
         meta["source"] = source_url
@@ -206,6 +210,7 @@ class NoteMetadata:
     created: Any
     updated: Any
     aliases: list[str]
+    kinds: list[str] = field(default_factory=list)
 
 
 def read_front_matter(metadata: dict[str, Any]) -> NoteMetadata:
@@ -219,7 +224,14 @@ def read_front_matter(metadata: dict[str, Any]) -> NoteMetadata:
         created=_first(metadata, "created", "created_at", "date created", "date"),
         updated=_first(metadata, "updated", "updated_at", "modified", "date modified", "lastmod"),
         aliases=[str(alias) for alias in aliases if alias] if isinstance(aliases, list) else [],
+        kinds=_kinds(metadata.get("kind", metadata.get("kinds"))),
     )
+
+
+def _kinds(value: Any) -> list[str]:
+    from .kinds import normalize  # kinds -> block_store -> block_markdown: imported late
+
+    return normalize(value)
 
 
 def _first(metadata: dict[str, Any], *keys: str) -> Any:

@@ -154,6 +154,11 @@ struct NoteRow: View {
                     Text(folderName)
                         .lineLimit(1)
                 }
+                if let kinds = note.kinds, !kinds.isEmpty {
+                    Text("·")
+                    Text(kinds.joined(separator: ", "))
+                        .lineLimit(1)
+                }
             }
             .font(.subheadline)
             .foregroundStyle(.themeTertiary)
@@ -174,6 +179,7 @@ struct NoteContextMenu: View {
         Button("Open") { model.open(noteId: note.id) }
         Button("Open in New Window") { openWindow(id: MainWindowScene.id, value: note.id) }
         MoveToFolderMenu(noteId: note.id)
+        KindMenu(noteId: note.id)
         Button("Export as Markdown…") {
             model.open(noteId: note.id)
             Task { await model.exportOpenNote() }
@@ -196,6 +202,10 @@ struct NoteListEmptyView: View {
             } actions: {
                 Button("New Note in \(name)") { Task { await model.newNote(in: id) } }
             }
+        case .kind(let name):
+            ContentUnavailableView(
+                "No \(name) Notes", systemImage: NoteListing.kindSymbol(name),
+                description: Text("Give a note this kind from its ⋯ menu or the list’s context menu (Kind)."))
         default:
             ContentUnavailableView {
                 Label("Write Your First Note", systemImage: "square.and.pencil")

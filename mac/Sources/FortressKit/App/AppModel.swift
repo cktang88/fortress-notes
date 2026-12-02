@@ -12,6 +12,8 @@ public enum Route: Hashable, Sendable {
 public enum LibraryScope: Hashable, Sendable {
     case all, recent, trash
     case folder(id: String)
+    /// Every note of a kind ("Book"), whatever its folder (case-insensitive).
+    case kind(name: String)
 }
 
 /// One main window's state (selection, open note, sheets) over the `Library`
@@ -88,6 +90,8 @@ public final class AppModel {
     public var pendingImport: MarkdownImportRequest?
     /// A note's Markdown ready for the save panel.
     public var pendingExport: MarkdownFile?
+    /// The note a "New Kind…" name is being asked for (Kind ▸ New Kind…).
+    public var namingKindForNoteId: String?
     /// The folder whose name is being edited inline in the sidebar.
     public var renamingFolderId: String?
     /// Hides the sidebar and note list so only the note shows.

@@ -151,6 +151,9 @@ extension MainWindow {
     private func dropMissingSelection() {
         let items = model.navigation.items
         if case .folder(let id) = model.scope, NoteListing.folder(id: id, in: items) == nil { model.scope = .all }
+        if case .kind(let name) = model.scope, !NoteListing.allDocuments(in: items).contains(where: { NoteListing.hasKind($0, name) }) {
+            model.scope = .all
+        }
         if let id = model.openNoteId, !NoteListing.allDocuments(in: items).contains(where: { $0.id == id }) {
             model.route = .empty
         }
@@ -165,6 +168,7 @@ extension LibraryScope {
         case .recent: "recent"
         case .trash: "trash"
         case .folder(let id): "folder:" + id
+        case .kind(let name): "kind:" + name
         }
     }
 
@@ -174,6 +178,10 @@ extension LibraryScope {
         case "recent": self = .recent
         case "trash": self = .trash
         default:
+            if storageKey.hasPrefix("kind:"), storageKey.count > 5 {
+                self = .kind(name: String(storageKey.dropFirst(5)))
+                return
+            }
             guard storageKey.hasPrefix("folder:"), storageKey.count > 7 else { return nil }
             self = .folder(id: String(storageKey.dropFirst(7)))
         }
@@ -319,6 +327,7 @@ struct NoteActionsMenu: View {
         Menu {
             if let id = model.openNoteId {
                 MoveToFolderMenu(noteId: id)
+                KindMenu(noteId: id)
                 Button("Export as Markdown…") { Task { await model.exportOpenNote() } }
                 Divider()
                 Button("Move to Trash", role: .destructive) { Task { await model.trashNote(id: id) } }
@@ -328,6 +337,36 @@ struct NoteActionsMenu: View {
         }
         .menuIndicator(.hidden)
         .help("More actions")
+    }
+}
+
+/// "Kind" submenu: what the note is (Book, Restaurant…), checked when it is; common kinds
+/// and every kind in use, then New Kind… for any other.
+struct KindMenu: View {
+    @Environment(AppModel.self) private var model
+    let noteId: String
+
+    var body: some View {
+        let note = NoteListing.allDocuments(in: model.navigation.items).first { $0.id == noteId }
+        let current = note?.kinds ?? []
+        let inUse = NoteListing.kinds(model.navigation).map(\.name)
+        let common = NoteListing.commonKinds
+        let others = inUse.filter { name in !common.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
+        Menu("Kind") {
+            ForEach(common + others, id: \.self) { name in
+                Toggle(isOn: Binding(
+                    get: { note.map { NoteListing.hasKind($0, name) } ?? false },
+                    set: { _ in Task { await model.toggleKind(name, for: noteId) } }
+                )) {
+                    Label(name, systemImage: NoteListing.kindSymbol(name))
+                }
+            }
+            Divider()
+            Button("New Kind…") { model.namingKindForNoteId = noteId }
+            if !current.isEmpty {
+                Button("Clear Kind") { Task { await model.setKinds([], for: noteId) } }
+            }
+        }
     }
 }
 

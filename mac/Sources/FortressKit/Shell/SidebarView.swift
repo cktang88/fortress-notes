@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Library, folders (nested) and Trash.
+/// Library, kinds (when any note has one), folders (nested) and Trash.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
@@ -14,6 +14,18 @@ struct SidebarView: View {
             Section("Library") {
                 LibraryRow(title: "All Notes", symbol: "note.text", scope: .all, dropFolder: .some(nil))
                 LibraryRow(title: "Recent", symbol: "clock", scope: .recent)
+            }
+            let kinds = NoteListing.kinds(model.navigation)
+            if !kinds.isEmpty {
+                // What notes are, across folders: every Book, every Restaurant…
+                Section("Kinds") {
+                    ForEach(kinds) { kind in
+                        Label(kind.name, systemImage: NoteListing.kindSymbol(kind.name))
+                            .badge(kind.count)
+                            .tag(LibraryScope.kind(name: kind.name))
+                            .accessibilityLabel("\(kind.name), \(kind.count) \(kind.count == 1 ? "note" : "notes")")
+                    }
+                }
             }
             Section("Folders") {
                 OutlineGroup(NoteListing.folderTree(model.navigation.items), children: \.subfolders) { node in

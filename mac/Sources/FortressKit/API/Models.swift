@@ -26,6 +26,9 @@ public struct NavigationDocument: Codable, Hashable, Identifiable, Sendable {
     public var snippet: String
     public var folderId: String?
     public var position: Int
+    /// What the note is (Book, Restaurant, Place to Visit…): backend/app/kinds.py.
+    /// Nil from a backend that predates kinds.
+    public var kinds: [String]? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -35,6 +38,7 @@ public struct NavigationDocument: Codable, Hashable, Identifiable, Sendable {
         case snippet
         case folderId = "folder_id"
         case position
+        case kinds
     }
 }
 

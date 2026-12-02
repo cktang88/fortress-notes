@@ -222,6 +222,7 @@ struct MatchReasons: View {
         "words": ("textformat", "Matches your words"),
         "meaning": ("sparkles", "Similar in meaning"),
         "title": ("doc.text", "Matches the note’s title"),
+        "kind": ("tag", "A note of this kind (kind:…)"),
     ]
 }
 

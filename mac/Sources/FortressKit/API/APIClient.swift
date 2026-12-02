@@ -132,6 +132,19 @@ public struct APIClient: Sendable {
         }
     }
 
+    /// Sets what a note is (Book, Restaurant…); the server answers the note's metadata.
+    public func setKinds(id: String, kinds: [String]) async throws {
+        let body: [String: JSONValue] = ["kinds": .array(kinds.map(JSONValue.string))]
+        let request = try makeRequest("PATCH", "api/block-documents/\(id)", body: try JSONEncoder().encode(body))
+        do {
+            let (metadata, _) = try await sendDocument(request)
+            _ = store.mergeMetadata(metadata)
+        } catch let error as APIError where error.status != 422 {
+            store.invalidateDocument(id)
+            throw error
+        }
+    }
+
     /// Records that the person opened the note ("last opened" in the inspector).
     /// Fire-and-forget: reads never write on the server, so opening is its own request.
     public func markOpened(id: String) async {

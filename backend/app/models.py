@@ -27,6 +27,8 @@ class NoteUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = None
+    # What the note is (Book, Restaurant, ...): replaces its kinds (app/kinds.py).
+    kinds: list[str] | None = None
 
 
 class BlockOperation(BaseModel):

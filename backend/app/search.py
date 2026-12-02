@@ -6,7 +6,7 @@ import threading
 from collections import OrderedDict
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from . import block_query, block_store, embeddings, relevance, textutil
@@ -205,9 +205,13 @@ def unified_search(
     (Ask quotes whole paragraphs, not snippets, and needn't load them again).
     """
 
-    if not q.strip():
-        return []
+    # "kind:book" (or kind:"place to visit") in the query filters by the note's kind.
+    q, kind = block_query.split_kind(q)
+    if kind is not None:
+        filters = replace(filters or block_query.BlockSearchFilters(), kind=kind)
     db_path = get_settings().block_db_path
+    if not q.strip():
+        return _kind_listing(db_path, filters.kind, limit) if filters and filters.kind else []
     allowed = block_query.allowed_block_ids(db_path, filters)
 
     def meaning() -> list[str]:
@@ -314,6 +318,43 @@ def unified_search(
         results.append(result)
         if len(results) >= limit:
             break
+    return results
+
+
+def _kind_listing(db_path, kind: str, limit: int) -> list[dict[str, object]]:
+    """A search for only ``kind:X``: every note of that kind, newest edit first,
+    each as its first paragraph (the result shape of any other search)."""
+
+    block_store.initialize(db_path)
+    with block_store.connection_scope(db_path) as connection:
+        rows = connection.execute(
+            """SELECT documents.id AS document_id, documents.title AS document_title,
+                      (SELECT id FROM blocks WHERE blocks.document_id = documents.id
+                        ORDER BY text = '', parent_id IS NOT NULL, order_key LIMIT 1) AS block_id
+                 FROM documents
+                 JOIN document_kinds ON document_kinds.document_id = documents.id
+                WHERE documents.deleted_at IS NULL AND document_kinds.kind = ?
+                ORDER BY documents.updated_at DESC, documents.id
+                LIMIT ?""",
+            (" ".join(kind.split()), limit),
+        ).fetchall()
+    details = block_query.block_details(db_path, [r["block_id"] for r in rows if r["block_id"]])
+    results: list[dict[str, object]] = []
+    for row in rows:
+        if not row["block_id"]:
+            continue  # a note without blocks (never: every note keeps a paragraph)
+        detail = details.get(row["block_id"])
+        text = str(detail["text"]) if detail else ""
+        results.append({
+            "block_id": row["block_id"],
+            "document_id": row["document_id"],
+            "document_title": row["document_title"],
+            "block_type": str(detail["type"]) if detail else "paragraph",
+            "text": text[:240],
+            "highlights": [],
+            "matched": ["kind"],
+            "score": 1.0,
+        })
     return results
 
 

@@ -31,6 +31,13 @@ public struct FolderNode: Identifiable, Hashable, Sendable {
     public var name: String { folder.name }
 }
 
+/// A kind in use, and how many notes are of it.
+public struct KindCount: Identifiable, Hashable, Sendable {
+    public var name: String
+    public var count: Int
+    public var id: String { name.lowercased() }
+}
+
 /// Pure functions behind the sidebar and note list, kept apart from the views so they
 /// can be tested.
 public enum NoteListing {
@@ -88,6 +95,67 @@ public enum NoteListing {
         case .recent: return navigation.recent
         case .trash: return []
         case .folder(let id): return all.filter { $0.folderId == id }
+        case .kind(let name): return all.filter { hasKind($0, name) }
+        }
+    }
+
+    // MARK: Kinds
+
+    /// Offered first in the Kind menu (kept in step with backend/app/kinds.py `COMMON`).
+    public static let commonKinds = [
+        "Article", "Book", "Paper", "Video", "Podcast", "Film & TV", "Music", "Tool", "Course",
+        "Restaurant", "Place to Visit", "Event", "Product", "Recipe", "Person", "Company",
+    ]
+
+    public static func hasKind(_ note: NavigationDocument, _ name: String) -> Bool {
+        (note.kinds ?? []).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Every kind in use, most notes first; case variants are one kind, shown as most
+    /// notes spell it.
+    public static func kinds(_ navigation: NavigationResponse) -> [KindCount] {
+        var spellings: [String: [String: Int]] = [:]
+        for note in allDocuments(in: navigation.items) {
+            for kind in note.kinds ?? [] {
+                spellings[kind.lowercased(), default: [:]][kind, default: 0] += 1
+            }
+        }
+        return spellings.values.map { counts in
+            let name = counts.min { ($1.value, $0.key) < ($0.value, $1.key) }!.key
+            return KindCount(name: name, count: counts.values.reduce(0, +))
+        }
+        .sorted { ($1.count, $0.name.lowercased()) < ($0.count, $1.name.lowercased()) }
+    }
+
+    /// `kinds` with `name` added (at the end) or, if there, removed.
+    public static func toggling(_ name: String, in kinds: [String]) -> [String] {
+        if kinds.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            return kinds.filter { $0.caseInsensitiveCompare(name) != .orderedSame }
+        }
+        let trimmed = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return trimmed.isEmpty ? kinds : kinds + [trimmed]
+    }
+
+    /// A symbol for a kind's sidebar row (a tag for any kind without one of its own).
+    public static func kindSymbol(_ name: String) -> String {
+        switch name.lowercased() {
+        case "article": "doc.text"
+        case "book": "book"
+        case "paper": "doc.richtext"
+        case "video": "play.rectangle"
+        case "podcast": "mic"
+        case "film & tv", "film", "movie": "film"
+        case "music": "music.note"
+        case "tool": "hammer"
+        case "course": "graduationcap"
+        case "restaurant": "fork.knife"
+        case "place to visit", "place": "mappin.and.ellipse"
+        case "event": "calendar"
+        case "product": "bag"
+        case "recipe": "frying.pan"
+        case "person": "person"
+        case "company": "building.2"
+        default: "tag"
         }
     }
 

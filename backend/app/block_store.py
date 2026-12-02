@@ -183,6 +183,15 @@ CREATE VIRTUAL TABLE IF NOT EXISTS blocks_fts USING fts5(
     text
 );
 
+-- What a note is (Book, Restaurant, ...): app/kinds.py. Case-insensitive per note.
+CREATE TABLE IF NOT EXISTS document_kinds (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL COLLATE NOCASE,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (document_id, kind)
+);
+CREATE INDEX IF NOT EXISTS document_kinds_kind ON document_kinds(kind);
+
 -- Change tracking for HTTP validators (ETags) and the background followers
 -- (see _CHANGE_TRIGGERS).
 CREATE TABLE IF NOT EXISTS change_log (
@@ -514,6 +523,11 @@ _CHANGE_TRIGGERS["assets_text_changed_update"] = (
         " AND block_assets.media_name = NEW.media_name"
     ),
 )
+# A note's kinds are in its payload and its mirror's front matter.
+for _event, _row in (("insert", "NEW"), ("update", "NEW"), ("delete", "OLD")):
+    _CHANGE_TRIGGERS[f"document_kinds_changed_{_event}"] = (
+        f"AFTER {_event.upper()} ON document_kinds", _bump(f"{_row}.document_id")
+    )
 for _table, _column in (
     ("block_refs", "source_block_id"),
     ("document_refs", "source_block_id"),
@@ -813,7 +827,8 @@ def list_documents(path: Path, ids: list[str] | None = None) -> list[dict[str, o
                 ORDER BY updated_at DESC, id ASC""",
             [] if ids is None else list(ids),
         ).fetchall()
-    return [_navigation_document(row) for row in rows]
+        kinds = all_document_kinds(connection)
+    return [_navigation_document(row, kinds) for row in rows]
 
 
 def create_block_document(
@@ -855,8 +870,9 @@ def update_document_metadata(
     document_id: str,
     *,
     title: str | None = None,
+    kinds: list[str] | None = None,
 ) -> tuple[dict, tuple]:
-    """Change a document's title; KeyError if it is missing.
+    """Change a document's title and/or kinds (normalized: app/kinds.py); KeyError if missing.
 
     A title of ``""`` or ``"Untitled"`` hands the title back to the first line
     (``title_auto``); any other title is the person's choice. Reads and writes
@@ -874,6 +890,12 @@ def update_document_metadata(
         if row is None:
             raise KeyError("document not found")
         clearing = title is not None and title.strip() in ("", UNSET_TITLE)
+        kinds_changed = kinds is not None and write_document_kinds(connection, document_id, kinds)
+        if title is None and kinds is not None and not kinds_changed:  # nothing to change
+            meta = _document_tree(connection, document_id, include_children=False)
+            validator = _document_validator(connection, document_id)
+            assert meta is not None and validator is not None
+            return meta, validator
         connection.execute(
             """UPDATE documents
                   SET title = ?, updated_at = ?,
@@ -1069,10 +1091,11 @@ def navigation(path: Path, recent_limit: int = 10) -> dict[str, object]:
                 LIMIT ?""",
             (max(1, min(recent_limit, 50)),),
         ).fetchall()
+        kinds = all_document_kinds(connection)
 
     documents_by_folder: dict[str | None, list[dict[str, object]]] = {}
     for row in documents:
-        item = _navigation_document(row)
+        item = _navigation_document(row, kinds)
         documents_by_folder.setdefault(row["folder_id"], []).append(item)
 
     folders_by_parent: dict[str | None, list[sqlite3.Row]] = {}
@@ -1099,7 +1122,7 @@ def navigation(path: Path, recent_limit: int = 10) -> dict[str, object]:
 
     return {
         "items": children(None),
-        "recent": [_navigation_document(row) for row in recent],
+        "recent": [_navigation_document(row, kinds) for row in recent],
     }
 
 
@@ -1427,7 +1450,7 @@ def _insert_document(
         _refresh_auto_title(connection, document_id)
 
 
-def _navigation_document(row: sqlite3.Row) -> dict[str, object]:
+def _navigation_document(row: sqlite3.Row, kinds: dict[str, list[str]] | None = None) -> dict[str, object]:
     return {
         "kind": "document",
         "id": row["id"],
@@ -1439,6 +1462,8 @@ def _navigation_document(row: sqlite3.Row) -> dict[str, object]:
         "snippet": row["snippet"][:160],
         # Where the note came from ("manual", "capture", "onenote_import", ...).
         "source": row["source_kind"] if "source_kind" in row.keys() else "manual",
+        # What the note is (Book, Restaurant, ...): app/kinds.py.
+        "kinds": (kinds or {}).get(row["id"], []),
     }
 
 
@@ -1832,10 +1857,43 @@ def _document_tree(
         "updated_at": document["updated_at"],
         "revision": document["revision"],
         "title_auto": bool(document["title_auto"]),
+        "kinds": document_kinds(connection, document_id),
         # Current titles/text of every note and block this document links to.
         "resolved_links": _resolved_links(connection, document_id),
         "children": roots,
     }
+
+
+def document_kinds(connection: sqlite3.Connection, document_id: str) -> list[str]:
+    """The note's kinds (app/kinds.py), in their order."""
+
+    return [row[0] for row in connection.execute(
+        "SELECT kind FROM document_kinds WHERE document_id = ? ORDER BY position, kind", (document_id,)
+    )]
+
+
+def all_document_kinds(connection: sqlite3.Connection) -> dict[str, list[str]]:
+    """Every note's kinds (notes without any are absent), one query."""
+
+    out: dict[str, list[str]] = {}
+    for row in connection.execute(
+        "SELECT document_id, kind FROM document_kinds ORDER BY document_id, position, kind"
+    ):
+        out.setdefault(row[0], []).append(row[1])
+    return out
+
+
+def write_document_kinds(connection: sqlite3.Connection, document_id: str, kinds: list[str]) -> bool:
+    """Replace a note's kinds (normalized by app/kinds.py); False if they were these already."""
+
+    if document_kinds(connection, document_id) == kinds:
+        return False
+    connection.execute("DELETE FROM document_kinds WHERE document_id = ?", (document_id,))
+    connection.executemany(
+        "INSERT INTO document_kinds(document_id, kind, position) VALUES (?, ?, ?)",
+        [(document_id, kind, position) for position, kind in enumerate(kinds)],
+    )
+    return True
 
 
 def _resolved_links(connection: sqlite3.Connection, document_id: str) -> dict[str, dict]:

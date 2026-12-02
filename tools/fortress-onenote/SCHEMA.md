@@ -121,6 +121,7 @@ listed entries. Table-of-contents entries are matched to files by name
 | `items` | [Item] | Positioned top-level containers, in OneNote's stored order (not reading order). |
 | `layout` | [LayoutRow] | Reading order computed from geometry (see below). |
 | `stats` | `{"blocks": int, "text_chars": int}` | Including table cells. |
+| `kinds` | [string] | *(omitted when none; never written by this converter)* What the page is ("Book", "Restaurant", …: Fortress note kinds, spec.md §2). Other writers of this format (e.g. twitter-bookmarks) set it; Fortress gives the note these kinds and, on a re-import, updates them only while they are still what the last import set. |
 
 The page title and its date/time line are not repeated as blocks.
 

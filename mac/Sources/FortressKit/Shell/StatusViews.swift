@@ -155,10 +155,34 @@ struct ConnectionUnavailableView: View {
 /// Sheets, file panels and dialogs the Shell presents over the main window.
 struct ShellPresentations: ViewModifier {
     @Environment(AppModel.self) private var model
+    @State private var newKindName = ""
 
     func body(content: Content) -> some View {
         @Bindable var model = model
         content
+            .alert(
+                "New Kind",
+                isPresented: Binding(
+                    get: { model.namingKindForNoteId != nil },
+                    set: { if !$0 { model.namingKindForNoteId = nil } })
+            ) {
+                TextField("Kind", text: $newKindName)
+                Button("Add") {
+                    let name = newKindName
+                    newKindName = ""
+                    if let id = model.namingKindForNoteId {
+                        Task { await model.addKind(name, for: id) }
+                    }
+                    model.namingKindForNoteId = nil
+                }
+                .disabled(newKindName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Cancel", role: .cancel) {
+                    newKindName = ""
+                    model.namingKindForNoteId = nil
+                }
+            } message: {
+                Text("What is this note? A wine, a gift idea, a trip… Any kind of note you’ll want to find together.")
+            }
             .sheet(isPresented: $model.isBackupsShown) {
                 BackupsView(isSheet: true)
                     .frame(width: 560, height: 420)

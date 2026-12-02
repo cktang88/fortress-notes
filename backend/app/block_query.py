@@ -32,6 +32,21 @@ class BlockSearchFilters:
     block_type: str | None = None
     updated_after: datetime | str | None = None
     updated_before: datetime | str | None = None
+    # Only notes of this kind (app/kinds.py); case-insensitive.
+    kind: str | None = None
+
+
+# ``kind:book`` / ``kind:"place to visit"`` in a search box.
+_KIND_TOKEN = re.compile(r'(?<!\S)kind:(?:"([^"]+)"|(\S+))', re.IGNORECASE)
+
+
+def split_kind(query: str) -> tuple[str, str | None]:
+    """The query without its ``kind:`` filter, and that kind (the last one given)."""
+
+    kind = None
+    for match in _KIND_TOKEN.finditer(query):
+        kind = (match.group(1) or match.group(2)).strip() or None
+    return " ".join(_KIND_TOKEN.sub(" ", query).split()), kind
 
 
 def build_fts_match(query: str) -> str | None:
@@ -105,6 +120,15 @@ def _add_filters(
         return False
     if not _add_exact_filter(predicates, parameters, "blocks.type", filters.block_type):
         return False
+    if filters.kind is not None:
+        kind = " ".join(filters.kind.split())
+        if not kind:
+            return False
+        predicates.append(
+            "EXISTS (SELECT 1 FROM document_kinds WHERE document_kinds.document_id = blocks.document_id"
+            " AND document_kinds.kind = ?)"  # the column is COLLATE NOCASE
+        )
+        parameters.append(kind)
 
     updated_after = _normalize_timestamp(filters.updated_after)
     updated_before = _normalize_timestamp(filters.updated_before, upper_bound=True)

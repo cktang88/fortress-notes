@@ -239,6 +239,7 @@ extension AppModel {
         case .recent: "Recent"
         case .trash: "Trash"
         case .folder(let id): NoteListing.folder(id: id, in: navigation.items)?.name ?? "Folder"
+        case .kind(let name): NoteListing.kinds(navigation).first { $0.id == name.lowercased() }?.name ?? name
         }
     }
 
@@ -371,6 +372,36 @@ extension AppModel {
             report(error)
         }
         await refreshNavigation()
+    }
+
+    // MARK: Kinds
+
+    /// Sets what a note is (Book, Restaurant…); undoable like a move.
+    public func setKinds(_ kinds: [String], for id: String) async {
+        let previous = NoteListing.allDocuments(in: navigation.items).first { $0.id == id }?.kinds ?? []
+        guard previous != kinds else { return }
+        do {
+            try await api.setKinds(id: id, kinds: kinds)
+            registerUndo("Change Kind") { await $0.setKinds(previous, for: id) } redo: {
+                await $0.setKinds(kinds, for: id)
+            }
+        } catch {
+            report(error)
+        }
+        await refreshNavigation()
+    }
+
+    /// Adds `name` to the note's kinds, or removes it if the note is of it already.
+    public func toggleKind(_ name: String, for id: String) async {
+        let current = NoteListing.allDocuments(in: navigation.items).first { $0.id == id }?.kinds ?? []
+        await setKinds(NoteListing.toggling(name, in: current), for: id)
+    }
+
+    /// Adds a kind (Kind ▸ New Kind…); a kind the note already has stays.
+    public func addKind(_ name: String, for id: String) async {
+        let current = NoteListing.allDocuments(in: navigation.items).first { $0.id == id }?.kinds ?? []
+        guard !current.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+        await setKinds(NoteListing.toggling(name, in: current), for: id)
     }
 
     // MARK: Folders

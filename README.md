@@ -16,6 +16,10 @@ Markdown file, so the notes folder opens as an Obsidian vault.
   (`[[`) and to single paragraphs always show the target's current title or text.
 - **One search box.** Exact words (SQLite FTS5), meaning (ColBERT) and titles in one
   ranked list; each result opens the note at that paragraph.
+- **Kinds.** Say what a note *is* — a Book, a Restaurant, a Place to Visit, a Paper,
+  or any kind you name — from its Kind menu. The sidebar lists every kind, so all
+  your books are one click away whatever folder each is in; `kind:book` in search
+  filters by it. Kinds travel in the Markdown front matter (`kind:`) and in imports.
 - **Related notes as you write.** The inspector shows notes like the one you're
   reading and "Seen before" passages like the paragraph you're writing, plus
   backlinks, info and the text read from the note's pictures.

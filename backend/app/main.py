@@ -26,6 +26,7 @@ from . import (
     embeddings,
     documents,
     http_cache,
+    kinds,
     llm,
     media,
     ocr,
@@ -372,7 +373,7 @@ def create_block_document(data: NoteCreate):
 
 @app.patch("/api/block-documents/{document_id}")
 def update_block_document(document_id: str, data: NoteUpdate):
-    """Change a document's title (the body changes through transactions).
+    """Change a document's title and/or kinds (the body changes through transactions).
 
     Answers the metadata payload (``children`` empty, as ``?response=meta`` of a
     transaction) with ``X-Document-ETag``; the note's content did not change.
@@ -383,6 +384,13 @@ def update_block_document(document_id: str, data: NoteUpdate):
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from exc
     return http_cache.tree_response(document_id, meta, validator)
+
+
+@app.get("/api/kinds")
+def list_kinds():
+    """Kinds in use (most used first, with counts) and the common ones to offer."""
+
+    return {"kinds": kinds.counts(_db()), "common": list(kinds.COMMON)}
 
 
 @app.delete("/api/block-documents/{document_id}", status_code=204)
@@ -487,6 +495,8 @@ async def import_uploaded_markdown(
             except ValueError as exc:
                 errors.append({"name": name, "detail": str(exc)})
                 continue
+            if note.kinds:
+                kinds.assign(_db(), created["id"], list(note.kinds))
             imported.append({"name": name, "id": created["id"], "title": created["title"]})
 
     await run_in_threadpool(create_all)

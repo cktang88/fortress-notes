@@ -1410,6 +1410,8 @@ class _Importer:
             modified_at=page.get("updated") or page.get("created"),
             provenance=provenance,
             importer=self.importer_info,
+            # A page's ``kinds`` (optional; e.g. from twitter-bookmarks): app/kinds.py.
+            kinds=page.get("kinds") if isinstance(page.get("kinds"), list) else None,
         )
         self._block_index.pop(result.document_id, None)
         if result.status != "skipped_deleted":

@@ -14,7 +14,8 @@ written, one way, to a plain Markdown file. The native Mac app (`mac/`, see
 mode toggle), related notes as you write, nested folders, Ask (cited answers from
 your notes), text read from every picture and PDF, and OneNote import.
 
-**Non-goals:** multi-user, real-time collaboration, mobile, cloud sync, tags, pinned
+**Non-goals:** multi-user, real-time collaboration, mobile, cloud sync, free-form tags
+(a note has one folder and, optionally, a few **kinds**: §2), pinned
 notes, math, ink/handwriting, a command palette, whole-workspace (zip) export, server
 history or undo.
 
@@ -40,12 +41,26 @@ Quick Look, services) is never overridden.
   They never change once written.
 - **The Markdown mirror.** Every note in use is also a Markdown file, so the notes
   folder is an Obsidian vault: `NOTES_DIR/<Folder>/<Subfolder>/<Title>.md`, with YAML
-  front matter (`title`, `aliases`, `created`, `updated`, `id`, `source`,
+  front matter (`title`, `aliases`, `created`, `updated`, `id`, `kind`, `source`,
   `picture_text`), wikilinks between notes and `assets/` embeds relative to the note.
   The mirror is **write-only**: rewritten (about 0.5 s after an edit) whenever its
   note changes, removed when the note is trashed, renamed with the note, and never
   read back. It carries nothing Fortress-only. File names, escaping and every format
   decision: [docs/open-standards.md](docs/open-standards.md).
+- **Kinds.** What a note *is* — a Book, a Restaurant, a Place to Visit, a Paper —
+  independent of its folder, so "every book" is one click away whatever folder each
+  is in (`kinds.py`, table `document_kinds`). A note has at most 8, each a short name;
+  case doesn't make two kinds. Common ones are offered (`kinds.COMMON`), any name
+  works. They are not tags: a small, named set about what a thing is, not its
+  topics (folders, search and related notes cover those). Set with
+  `PATCH /api/block-documents/{id}` `{"kinds": [...]}`; in every note and navigation
+  payload; `GET /api/kinds` counts them; `kind:book` (or `kind:"place to visit"`)
+  in a search filters by kind, alone it lists every note of the kind; the mirror
+  writes `kind:`, Markdown import reads `kind`/`kinds`; a OneNote-format manifest
+  page may carry `kinds` (§7a: a re-import changes them only while they are still
+  what the last import set). The app shows a Kinds section in the sidebar (only
+  when a note has a kind), kinds in each note's list row and inspector, and a Kind
+  menu on every note.
 - **New workspace.** A notes folder without a database starts with the Welcome note
   (`backend/app/welcome.md`; `WELCOME_NOTE=false` turns it off).
 - **Schema.** The database is at schema version 16. Older databases are refused at
@@ -149,7 +164,8 @@ shutdown stops them and any child process (converter, download tool).
   embeddings off) every scorer falls back to keyword overlap.
 - **Unified search.** Words (FTS5), meaning (ColBERT) and titles each rank blocks;
   reciprocal rank fusion combines them, with a small boost for recent edits and a cap
-  per note. One box, one list; each result says why it matched.
+  per note. One box, one list; each result says why it matched. `kind:<name>` in the
+  query keeps notes of that kind (§2, Kinds).
 - **Related notes.** Notes like the open note, or like one paragraph ("Seen
   before"), excluding the note itself; only results that beat what an unrelated
   paragraph would score are kept (`relevance.py`, calibrated cutoff).
@@ -219,6 +235,11 @@ Importers write through `sources.upsert_document_from_source`. A re-import is a
 - `skipped_edited`: the note was edited here since the last import; it is left alone
   and reported (never merged or overwritten).
 - `skipped_deleted`: the note is in the Trash.
+
+A source may also give a note its **kinds** (§2). They follow the source on a
+re-import only while they are still what the last import set (recorded as `kinds`
+in `sync_json`): kinds changed here are the person's and stay, whatever the blocks'
+state. A re-import that only changes kinds reports the note `updated`.
 
 A page the source no longer has is never deleted here: its note is marked
 `source_removed_at` and reported. The refresh state is the note's `sync_json`

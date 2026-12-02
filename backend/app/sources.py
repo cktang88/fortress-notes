@@ -287,6 +287,7 @@ def upsert_document_from_source(
     modified_at: str | None = None,
     provenance: dict[str, Any] | None = None,
     importer: dict[str, str] | None = None,
+    kinds: list[str] | None = None,
 ) -> UpsertResult:
     """Create, refresh or leave alone the note for one source page (see the module docstring).
 
@@ -295,6 +296,10 @@ def upsert_document_from_source(
     ``source_url`` (http(s) only), ``extra``. ``folder_path`` (source-id,
     name pairs) is resolved with :func:`ensure_folder_path`; otherwise
     ``folder_id`` is used (None: top level). Both only place a new note.
+
+    ``kinds`` (None: the source says nothing about them) are the note's kinds as
+    the source has them. A re-import changes them only while they are still what
+    the last import set: kinds changed here are the person's and stay.
     """
 
     if not external_id:
@@ -323,19 +328,53 @@ def upsert_document_from_source(
             (source, external_id),
         ).fetchone()
         if row is None:
-            return _create(connection, source, external_id, title, planned, folder_id,
-                           created_at, modified_at, document_provenance, source_hash)
+            result = _create(connection, source, external_id, title, planned, folder_id,
+                             created_at, modified_at, document_provenance, source_hash)
+            if kinds is not None:
+                _import_kinds(connection, result.document_id, kinds, None)
+            return result
         if row["deleted_at"] is not None:
             return UpsertResult(row["id"], "skipped_deleted", row["revision"])
         sync = _json_object(row["sync_json"])
+        last_kinds = sync.get("kinds")  # a refresh writes a new sync state: read it first
         if sync.get("hash") != source_hash and sync.get("revision") == row["revision"]:
-            return _refresh(connection, row, title, planned, modified_at,
-                            document_provenance, source_hash, sync)
-        if sync.pop("source_removed_at", None):
-            # A page the source has again is no longer "removed in the source".
-            _save_sync(connection, row["id"], sync)
-        status = "unchanged" if sync.get("hash") == source_hash else "skipped_edited"
-        return UpsertResult(row["id"], status, row["revision"])
+            result = _refresh(connection, row, title, planned, modified_at,
+                              document_provenance, source_hash, sync)
+        else:
+            if sync.pop("source_removed_at", None):
+                # A page the source has again is no longer "removed in the source".
+                _save_sync(connection, row["id"], sync)
+            status = "unchanged" if sync.get("hash") == source_hash else "skipped_edited"
+            result = UpsertResult(row["id"], status, row["revision"])
+        if kinds is not None and _import_kinds(connection, row["id"], kinds, last_kinds) and result.status == "unchanged":
+            result.status = "updated"
+        return result
+
+
+def _import_kinds(
+    connection: sqlite3.Connection, document_id: str, wanted: list[str], last: list[str] | None
+) -> bool:
+    """Set the kinds a source gives a note, unless they were changed here since the last
+    import (``last``: the kinds that import set, None if none did)."""
+
+    from .kinds import normalize, read, write  # kinds -> block_store: imported late
+
+    wanted = normalize(wanted)
+    row = connection.execute("SELECT sync_json FROM documents WHERE id = ?", (document_id,)).fetchone()
+    sync = _json_object(row["sync_json"]) if row is not None else {}
+    current = read(connection, document_id)
+    if last is not None and [k.casefold() for k in current] != [k.casefold() for k in last]:
+        if sync.get("kinds") != last:  # a refresh rewrote the sync state: keep the record
+            sync["kinds"] = last
+            _save_sync(connection, document_id, sync)
+        return False  # changed in Fortress: the person's kinds stay
+    if last is None and current and [k.casefold() for k in current] != [k.casefold() for k in wanted]:
+        return False  # a note from before kinds were imported, already given kinds here
+    changed = write(connection, document_id, wanted)
+    if sync.get("kinds") != wanted:
+        sync["kinds"] = wanted
+        _save_sync(connection, document_id, sync)
+    return changed
 
 
 def _save_sync(connection: sqlite3.Connection, document_id: str, sync: dict[str, Any]) -> None:

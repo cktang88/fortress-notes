@@ -49,7 +49,7 @@ rewrite every mirror once.
 | Aspect | Standard | Fortress (format 3) |
 |---|---|---|
 | File naming | Obsidian/Bear/iA Writer: the note's title is the file name; folders are folders | `<Folder>/<Subfolder>/<Title>.md`. Characters no OS or Obsidian accepts (`\ / : * ? " < > \| # ^ [ ]`) become spaces; clashes (case-insensitive, as on macOS) get ` 2`, ` 3` in creation order; a top-level folder may not be called `assets`. A file in the folder that isn't ours is never overwritten. Renames/moves rename the file and rewrite the links to it. |
-| Front matter keys | YAML front matter; `title`, `aliases` (Obsidian), `created`/`updated` (most common pair; Dublin Core has `created`/`modified`), `source` (Obsidian Web Clipper, Dublin Core) | `title`, `aliases` (only when the file name differs from the title), `created`, `updated`, `id`, `source` (when the note came from a URL), `picture_text` (text read from its pictures and PDFs). Nothing else. |
+| Front matter keys | YAML front matter; `title`, `aliases` (Obsidian), `created`/`updated` (most common pair; Dublin Core has `created`/`modified`), `source` (Obsidian Web Clipper, Dublin Core) | `title`, `aliases` (only when the file name differs from the title), `created`, `updated`, `id`, `kind` (a list: what the note is, when it has kinds — there is no standard key; Obsidian shows and filters any list property, and `tags` would claim to be what Fortress deliberately doesn't have), `source` (when the note came from a URL), `picture_text` (text read from its pictures and PDFs). Nothing else. Markdown import reads `kind` or `kinds` (a name or a list). |
 | Dates | ISO 8601 / RFC 3339 | ISO 8601 with UTC offset |
 | Note links | Obsidian wikilink by file name | `[[Title]]`, `[[Folder/Title]]` when the name isn't unique (Obsidian's "shortest path"), `[[Name\|Title]]` when the file name differs from the title. A link to a trashed/unknown note stays `[[<id>]]`. |
 | Block references | Obsidian `[[Note#^id]]`, `[[Note#Heading]]` | `[[Note#^id\|first line]]`; a reference to a heading is `[[Note#Heading]]`; within the note `[[#^id]]`. |
@@ -97,7 +97,7 @@ code blocks: Fortress has no math), block ids
 (`^id`, also on a line of its own after a list/quote/table), HTML tables and
 images. Files uploaded together (File › Import) link to each other and to notes
 already in the workspace; an HTML block that is only a comment is dropped. Front matter: `created`/`created_at`/`date`, `updated`/`updated_at`/`modified`,
-`aliases`/`alias` (`source` is not kept). Not yet: Obsidian
+`aliases`/`alias`, `kind`/`kinds` (`source` is not kept). Not yet: Obsidian
 attachments are not copied in (an upload has only the `.md` files), `#tags` stay text (tags are not a feature),
 `%%comments%%` stay visible text, inline `$…$` stays text, transclusion
 `![[Note]]` becomes a note link.

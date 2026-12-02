@@ -22,7 +22,7 @@ from typing import Any
 
 import frontmatter
 
-from . import background, block_store, ocr as _ocr, textutil, vault
+from . import background, block_store, kinds, ocr as _ocr, textutil, vault
 from .config import get_settings
 from .portability import note_markdown
 from .models import NoteCreate, NoteUpdate
@@ -215,11 +215,12 @@ def _linked_specs(db_path: Path, body: str) -> list | None:
 
 
 def update(document_id: str, data: NoteUpdate) -> tuple[dict, tuple]:
-    """Change the title; the metadata payload and validator. KeyError if missing."""
+    """Change the title and/or kinds; the metadata payload and validator. KeyError if missing."""
 
     db_path, _ = _paths()
     return block_store.update_document_metadata(
-        db_path, document_id, title=data.title
+        db_path, document_id, title=data.title,
+        kinds=kinds.normalize(data.kinds) if data.kinds is not None else None,
     )
 
 

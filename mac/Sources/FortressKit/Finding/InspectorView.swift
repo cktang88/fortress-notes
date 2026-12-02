@@ -22,6 +22,9 @@ struct InspectorView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         InfoSection(info: info)
+                        if let id = noteId, let kinds = model.openNote?.kinds, !kinds.isEmpty {
+                            KindsSection(noteId: id, kinds: kinds)
+                        }
                         if !info.pictures.isEmpty {
                             PictureTextSection(
                                 pictures: info.pictures, reading: model.pictureText.reading,
@@ -161,6 +164,36 @@ struct InspectorView: View {
 }
 
 /// A titled inspector group: small semibold secondary header, sentence case.
+/// What the open note is (Book, Restaurant…): each kind opens every note of it; × removes it.
+private struct KindsSection: View {
+    @Environment(AppModel.self) private var model
+    let noteId: String
+    let kinds: [String]
+
+    var body: some View {
+        InspectorSection(title: "Kind", symbol: "tag") {
+            ForEach(kinds, id: \.self) { kind in
+                HStack(spacing: 6) {
+                    Button { model.select(.kind(name: kind)) } label: {
+                        Label(kind, systemImage: NoteListing.kindSymbol(kind))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show every \(kind) note")
+                    Spacer(minLength: 0)
+                    Button { Task { await model.toggleKind(kind, for: noteId) } } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.themeTertiary)
+                    .help("Remove the kind \(kind)")
+                    .accessibilityLabel("Remove \(kind)")
+                }
+                .font(.callout)
+            }
+        }
+    }
+}
+
 struct InspectorSection<Content: View>: View {
     let title: String
     let symbol: String

@@ -113,6 +113,8 @@ class UploadedNote:
     created_at: object | None = None
     # What wikilinks in other files of the same upload may call this note.
     names: tuple[str, ...] = ()
+    # ``kind:`` in its front matter (app/kinds.py).
+    kinds: tuple[str, ...] = ()
 
 
 def parse_uploaded_markdown(filename: str, raw: bytes) -> UploadedNote:
@@ -135,6 +137,7 @@ def parse_uploaded_markdown(filename: str, raw: bytes) -> UploadedNote:
         body=post.content,
         created_at=note.created,
         names=tuple(name for name in (filename, stem, note.title, *note.aliases) if name),
+        kinds=tuple(note.kinds),
     )
 
 
