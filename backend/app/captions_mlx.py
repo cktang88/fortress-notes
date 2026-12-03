@@ -20,12 +20,14 @@ import json
 import math
 from pathlib import Path
 
+from . import mlx_memory
+
 DTYPE = "float16"
 
 
 class MlxSmolVLM:
     def __init__(self, path: Path, dtype: str = DTYPE) -> None:
-        import mlx.core as mx
+        mx = mlx_memory.configure()
 
         config = json.loads((path / "config.json").read_text())
         if config.get("model_type") != "idefics3":

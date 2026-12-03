@@ -22,6 +22,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import mlx_memory
+
 DEFAULT_DTYPE = "float16"
 
 
@@ -53,7 +55,7 @@ class MlxColBERT:
     """ModernBERT-ColBERT in MLX; tokenizes with ``reference`` (the PyLate model)."""
 
     def __init__(self, reference, path: Path, dtype: str = DEFAULT_DTYPE) -> None:
-        import mlx.core as mx
+        mx = mlx_memory.configure()
 
         self.reference = reference
         self.dtype_name = dtype

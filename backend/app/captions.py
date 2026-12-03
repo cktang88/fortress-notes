@@ -45,7 +45,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from . import background, block_store, colbert_mlx, textutil
+from . import background, block_store, colbert_mlx, mlx_memory, textutil
 from .config import Settings, get_settings
 from .ocr import IMAGE_TYPES, open_image
 
@@ -265,6 +265,7 @@ def unload() -> None:
     global _model
     with _model_lock:
         _model = None
+    mlx_memory.clear_cache()
 
 
 def describe_image(image) -> str:
@@ -364,6 +365,7 @@ class Describer(background.Service):
         if process_one(self.db_path):
             return 0
         self.state = "idle"
+        mlx_memory.trim_cache()
         return None
 
     def _fetch(self) -> float | None:

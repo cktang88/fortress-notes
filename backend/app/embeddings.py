@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from . import background, block_query, textutil
+from . import background, block_query, mlx_memory, textutil
 from . import corpus as corpus_store
 from .config import Settings, get_settings
 
@@ -877,6 +877,7 @@ class Reindexer(background.Service):
             return 0
         if settings.precompute_query_embeddings and _warm_queries(model, self.SLICE_S):
             return 0
+        _encoder.run(mlx_memory.trim_cache, _BACKGROUND)
         return settings.reindex_interval_s
 
 
