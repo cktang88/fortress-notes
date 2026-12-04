@@ -174,3 +174,32 @@ class KindsManifestImportTests(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackageImportTests(_Base):
+    """A package another app wrote in the manifest format is not "from OneNote"."""
+
+    def test_package_from_another_app_is_labelled_with_it(self) -> None:
+        from app import documents
+
+        manifest = copy.deepcopy(self.manifest)
+        manifest["generator"] = {"name": "twitter-bookmarks", "version": "1.0.0"}
+        self.run_import(manifest)
+        with block_store.connection_scope(self.db) as connection:
+            kinds_of_source = {r[0] for r in connection.execute("SELECT DISTINCT source_kind FROM documents")}
+            row = connection.execute(
+                "SELECT id FROM documents WHERE source_external_id = ?", (P1,)
+            ).fetchone()
+        self.assertEqual(kinds_of_source, {"package_import"})
+        info = documents.document_info(self.db, row["id"])
+        self.assertEqual((info["source"], info["source_app"]), ("package_import", "twitter-bookmarks"))
+        # Importing it again refreshes the same notes (same keys), nothing duplicated.
+        again = self.run_import(manifest)
+        self.assertEqual(again["notebooks"][0]["pages_created"], 0)
+
+    def test_onenote_stays_onenote(self) -> None:
+        from app import documents
+
+        self.run_import()
+        info = documents.document_info(self.db, self.doc_id(P1))
+        self.assertEqual((info["source"], info["source_app"]), ("onenote_import", None))

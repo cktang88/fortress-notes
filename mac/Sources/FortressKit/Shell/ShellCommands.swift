@@ -50,6 +50,7 @@ public struct ShellCommands: Commands {
                 Button("Markdown Files…") { model?.isImporterShown = true }
                     .keyboardShortcut(Shortcuts.importMarkdown)
                 Button("From OneNote…") { model?.showOneNoteImport() }
+                Button("Notes Package (.zip)…") { model?.showPackageImport() }
             }
             .disabled(model == nil)
             Button(Shortcuts.exportMarkdown.title) { if let model { Task { await model.exportOpenNote() } } }

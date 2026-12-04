@@ -10,7 +10,10 @@
 The manifest is the contract between the converter and the Fortress Python
 importer. Rules for evolving it:
 
-- `format` is always `"fortress-onenote-manifest"`.
+- `format` is always `"fortress-onenote-manifest"`, whoever writes it. Apps other than
+  this converter and tools/fortress-onenote-graph may write the format too (a "notes
+  package", e.g. twitter-bookmarks): Fortress labels their notes as imported from
+  `generator.name` instead of from OneNote.
 - `format_version` is an integer. It is bumped for any incompatible change
   (renamed/removed field, changed meaning or unit). Importers must refuse a
   version they do not know.

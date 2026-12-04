@@ -31,6 +31,8 @@ public struct DocumentInfo: Decodable, Hashable, Sendable {
     public var folderPath: [FolderRef]?
     /// manual | capture | markdown_import | onenote_import | ai | any lower-case word.
     public var source: String?
+    /// For `package_import`: the app that wrote the package ("twitter-bookmarks").
+    public var sourceApp: String?
     public var counts: Counts?
     /// Text read from each picture and PDF of the note (OCR), not part of its body.
     public var pictureText: [PictureText]?
@@ -38,6 +40,7 @@ public struct DocumentInfo: Decodable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, revision, source, counts
         case pictureText = "picture_text"
+        case sourceApp = "source_app"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case lastOpenedAt = "last_opened_at"
