@@ -646,10 +646,17 @@ extension AppModel {
 
     /// Opens the OneNote import sheet: a running or finished import shows where it is,
     /// otherwise step 1 with the selected folder as the destination.
-    public func showOneNoteImport() {
+    public func showOneNoteImport() { showImport(package: false) }
+
+    /// File ▸ Import ▸ Notes Package (.zip)…: a package another app wrote (twitter-bookmarks).
+    public func showPackageImport() { showImport(package: true) }
+
+    private func showImport(package: Bool) {
         let importer = oneNoteImport
         if case .choosing = importer.phase, importer.file == nil {
             importer.folderId = if case .folder(let id) = scope { id } else { nil }
+            importer.isPackage = package
+            if package { importer.source = .file }
         }
         importer.onFinished = { [weak self] job in
             guard let self else { return }

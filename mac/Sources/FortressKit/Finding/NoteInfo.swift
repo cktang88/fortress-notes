@@ -15,6 +15,8 @@ struct NoteInfo: Hashable, Sendable {
     var backlinksIn: Int?
     /// The backend's `source`: manual, capture, markdown_import, onenote_import, ai, …
     var source: String?
+    /// For a package import: the app that wrote it ("twitter-bookmarks").
+    var sourceApp: String?
     /// The note's pictures and PDFs with the text read from them.
     var pictures: [PictureText] = []
 
@@ -30,6 +32,7 @@ struct NoteInfo: Hashable, Sendable {
         linksOut = info.counts?.outgoingLinks
         backlinksIn = info.counts?.backlinks
         source = info.source
+        sourceApp = info.sourceApp
         pictures = info.pictureText ?? []
     }
 
@@ -84,6 +87,8 @@ struct NoteInfo: Hashable, Sendable {
         case "capture": String(localized: "Quick Capture")
         case "markdown_import": String(localized: "Imported from Markdown")
         case "onenote_import": String(localized: "Imported from OneNote")
+        case "package_import":
+            if let sourceApp { String(localized: "Imported from \(sourceApp)") } else { String(localized: "Imported from a package") }
         case "web": String(localized: "From the web")
         case "ai": String(localized: "Written with Ask")
         case let other: other.replacingOccurrences(of: "_", with: " ").capitalized

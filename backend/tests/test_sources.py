@@ -438,7 +438,7 @@ class SourceApiTests(unittest.TestCase):
         self.assertEqual(
             set(body),
             {"id", "title", "created_at", "updated_at", "last_opened_at", "revision",
-             "folder_id", "folder_path", "source", "counts", "picture_text"},
+             "folder_id", "folder_path", "source", "source_app", "counts", "picture_text"},
         )
         self.assertEqual(body["counts"]["words"], 2)
         self.assertEqual(self.client.get("/api/block-documents/nope/info").status_code, 404)

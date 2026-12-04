@@ -20,6 +20,10 @@ Markdown file, so the notes folder opens as an Obsidian vault.
   or any kind you name — from its Kind menu. The sidebar lists every kind, so all
   your books are one click away whatever folder each is in; `kind:book` in search
   filters by it. Kinds travel in the Markdown front matter (`kind:`) and in imports.
+- **Notes packages.** File › Import › Notes Package (.zip)… brings in a package another
+  app wrote in Fortress's import format — folders, notes, pictures and kinds — such as
+  [twitter-bookmarks](https://github.com/cktang88/twitter-bookmarks). Importing a newer
+  one updates the notes in place and keeps your edits; they're labelled with that app.
 - **Related notes as you write.** The inspector shows notes like the one you're
   reading and "Seen before" passages like the paragraph you're writing, plus
   backlinks, info and the text read from the note's pictures.

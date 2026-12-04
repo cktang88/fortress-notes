@@ -331,6 +331,16 @@ public enum OneNoteImport {
         return parts.joined(separator: " · ")
     }
 
+    /// A notes package's headline: what it is called ("Imported “X Bookmarks”").
+    public static func packageHeadline(_ result: OneNoteImportResult) -> String {
+        guard !result.notebooks.isEmpty else { return String(localized: "Nothing was imported") }
+        let names = result.notebooks.map { "“\($0.name)”" }.joined(separator: ", ")
+        if result.pagesCreated == 0 && result.pagesUpdated == 0 {
+            return String(localized: "\(names) is already up to date")
+        }
+        return String(localized: "Imported \(names)")
+    }
+
     public static func headline(_ result: OneNoteImportResult) -> String {
         let notebooks = result.notebooks.count
         if notebooks == 0 { return String(localized: "Nothing was imported") }

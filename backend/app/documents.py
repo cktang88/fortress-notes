@@ -117,8 +117,10 @@ def document_info(path: Path, document_id: str) -> dict[str, Any]:
         "revision": document["revision"],
         "folder_id": document["folder_id"],
         "folder_path": [{"id": row["id"], "name": row["name"]} for row in folders],
-        # Where the note came from: manual, capture, onenote_import, ...
+        # Where the note came from: manual, capture, onenote_import, package_import, ...
         "source": document["source_kind"],
+        # For package_import: the app that wrote the package ("twitter-bookmarks").
+        "source_app": _source_app(document),
         "counts": {
             "words": sum(len(_WORD_RE.findall(text)) for text in texts),
             "characters": sum(len(text) for text in texts),
@@ -130,6 +132,16 @@ def document_info(path: Path, document_id: str) -> dict[str, Any]:
         },
         "picture_text": _picture_text(path, pictures),
     }
+
+
+def _source_app(document) -> str | None:
+    if document["source_kind"] != "package_import":
+        return None
+    from .sources import import_details
+
+    extra = import_details(document["provenance_json"]).get("extra") or {}
+    app = (extra.get("package") or {}).get("app") if isinstance(extra, dict) else None
+    return str(app)[:80] if app else None
 
 
 PICTURE_TEXT_CHARS = 4000

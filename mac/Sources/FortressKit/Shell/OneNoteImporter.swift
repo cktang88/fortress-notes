@@ -40,6 +40,9 @@ public final class OneNoteImporter {
 
     /// Which way step 1 shows.
     public var source: Source
+    /// A notes package (a .zip another app wrote in Fortress's import format, e.g.
+    /// twitter-bookmarks) instead of OneNote: same import, its own wording, file only.
+    public var isPackage = false
     /// Where the running (or last) import came from.
     public private(set) var origin: Source
     /// The user's own Entra app's Application (client) ID; remembered (it is not a secret).
@@ -97,7 +100,7 @@ public final class OneNoteImporter {
         }
     }
 
-    public var fileName: String { file?.lastPathComponent ?? "OneNote export" }
+    public var fileName: String { file?.lastPathComponent ?? (isPackage ? "package" : "OneNote export") }
 
     /// Whether "Download and Import" can start.
     public var canDownload: Bool {
@@ -118,6 +121,10 @@ public final class OneNoteImporter {
     /// Takes a dropped or chosen file if it is a OneNote export.
     @discardableResult
     public func choose(_ url: URL) -> Bool {
+        if isPackage, url.pathExtension.lowercased() != "zip" {
+            fileProblem = "“\(url.lastPathComponent)” isn't a notes package. Choose a .zip."
+            return false
+        }
         guard OneNoteImport.accepts(url) else {
             fileProblem = "“\(url.lastPathComponent)” isn't a OneNote export. Choose a .zip, .onepkg or .one file."
             return false

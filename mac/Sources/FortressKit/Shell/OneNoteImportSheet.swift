@@ -61,17 +61,23 @@ private struct OneNoteChooseStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SheetHeader(
-                symbol: "square.and.arrow.down", title: "Import from OneNote",
-                subtitle: "Notebooks become folders and pages become notes. Tables, columns, images and attachments come along.")
+            if importer.isPackage {
+                SheetHeader(
+                    symbol: "shippingbox", title: "Import a Notes Package",
+                    subtitle: "A .zip of notes another app made, like twitter-bookmarks. Its folders become folders and its pages notes, with pictures. Importing a newer one updates the notes and keeps your edits.")
+            } else {
+                SheetHeader(
+                    symbol: "square.and.arrow.down", title: "Import from OneNote",
+                    subtitle: "Notebooks become folders and pages become notes. Tables, columns, images and attachments come along.")
 
-            Picker("Get notebooks by", selection: $importer.source) {
-                Text("Download from Microsoft").tag(OneNoteImporter.Source.microsoft)
-                Text("Import a File").tag(OneNoteImporter.Source.file)
+                Picker("Get notebooks by", selection: $importer.source) {
+                    Text("Download from Microsoft").tag(OneNoteImporter.Source.microsoft)
+                    Text("Import a File").tag(OneNoteImporter.Source.file)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
 
             switch importer.source {
             case .microsoft:
@@ -88,7 +94,7 @@ private struct OneNoteChooseStep: View {
             }
 
             HStack(spacing: 10) {
-                Text("Put notebooks in")
+                Text(importer.isPackage ? "Put it in" : "Put notebooks in")
                     .foregroundStyle(.secondary)
                 Picker("Put notebooks in", selection: $importer.folderId) {
                     Label("Top level", systemImage: "note.text").tag(String?.none)
@@ -105,7 +111,7 @@ private struct OneNoteChooseStep: View {
             .font(.callout)
 
             HStack {
-                Text("Each notebook gets its own folder.")
+                Text(importer.isPackage ? "The package gets its own folder." : "Each notebook gets its own folder.")
                     .font(.callout)
                     .foregroundStyle(.tertiary)
                 Spacer()
@@ -126,10 +132,11 @@ private struct OneNoteChooseStep: View {
             }
         }
         .padding(24)
-        .task { await importer.checkMicrosoft(api: model.api) }
+        .task { if !importer.isPackage { await importer.checkMicrosoft(api: model.api) } }
     }
 
     @ViewBuilder private var fileForm: some View {
+        if !importer.isPackage {
         VStack(alignment: .leading, spacing: 8) {
             ForEach([OneNoteExportHelp.windows, OneNoteExportHelp.other], id: \.self) { line in
                 Text(line)
@@ -144,6 +151,7 @@ private struct OneNoteChooseStep: View {
             }
             .font(.callout)
             .foregroundStyle(.secondary)
+        }
         }
 
         dropZone
@@ -189,9 +197,9 @@ private struct OneNoteChooseStep: View {
                         .font(.system(size: 26, weight: .light))
                         .foregroundStyle(.tertiary)
                         .padding(.bottom, 2)
-                    Text("Drop the exported file here")
+                    Text(importer.isPackage ? "Drop the package here" : "Drop the exported file here")
                         .font(.body.weight(.medium))
-                    Text(".zip, .onepkg or .one")
+                    Text(importer.isPackage ? ".zip" : ".zip, .onepkg or .one")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     Button("Choose File…", action: chooseFile)
@@ -205,16 +213,17 @@ private struct OneNoteChooseStep: View {
             return importer.choose(url)
         } isTargeted: { isTargeted = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("OneNote export file")
+        .accessibilityLabel(importer.isPackage ? "Notes package" : "OneNote export file")
     }
 
     private func chooseFile() {
         let panel = NSOpenPanel()
-        panel.title = "Choose a OneNote Export"
+        panel.title = importer.isPackage ? "Choose a Notes Package" : "Choose a OneNote Export"
         panel.prompt = "Choose"
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = OneNoteImport.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = importer.isPackage
+            ? [.zip] : OneNoteImport.fileExtensions.compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK, let url = panel.url {
             importer.choose(url)
         }
@@ -492,6 +501,9 @@ private struct OneNoteProgressStep: View {
         if fromMicrosoft {
             return String(localized: "Microsoft allows about 400 requests an hour, so a first download of many pages takes a while; later ones only fetch what changed. You can close this window; it keeps going.")
         }
+        if importer.isPackage {
+            return String(localized: "A large package takes a minute or two. You can close this window; the import keeps going.")
+        }
         return String(localized: "Large notebooks take a few minutes. You can close this window; the import keeps going.")
     }
 
@@ -630,7 +642,8 @@ private struct OneNoteReportStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(symbol: result.problemCount > 0 ? "exclamationmark.circle" : "checkmark.circle",
-                        title: OneNoteImport.headline(result), subtitle: OneNoteImport.summary(result))
+                        title: importer.isPackage ? OneNoteImport.packageHeadline(result) : OneNoteImport.headline(result),
+                        subtitle: OneNoteImport.summary(result))
                 .padding([.horizontal, .top], 24)
                 .padding(.bottom, 16)
 

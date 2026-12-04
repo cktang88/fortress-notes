@@ -90,6 +90,9 @@ from . import assets, background, block_store, sources
 from .config import get_settings
 
 SOURCE = "onenote_import"
+# A package another app wrote in this format (e.g. twitter-bookmarks): not from OneNote.
+PACKAGE_SOURCE = "package_import"
+ONENOTE_GENERATORS = frozenset({"fortress-onenote", "fortress-onenote-graph"})
 IMPORTER_NAME = "fortress-onenote-import"
 IMPORTER_VERSION = "1"
 MANIFEST_FORMAT = "fortress-onenote-manifest"
@@ -1120,6 +1123,11 @@ class _Importer:
         self.page_docs: dict[str, _Target] = {}
         self._linked_this_run: set[str] = set()
         generator = self.manifest.get("generator") or {}
+        # Notes from OneNote are "onenote_import"; a package another app wrote in this
+        # format (generator: e.g. "twitter-bookmarks") is "package_import", labelled
+        # with that app's name.
+        self.generator = str(generator.get("name") or "fortress-onenote")[:80]
+        self.source = SOURCE if self.generator in ONENOTE_GENERATORS else PACKAGE_SOURCE
         self.importer_info = {
             "name": IMPORTER_NAME,
             "version": f"{IMPORTER_VERSION} ({generator.get('name', 'fortress-onenote')} "
@@ -1188,7 +1196,7 @@ class _Importer:
             rows = connection.execute(
                 """SELECT id, title, source_external_id, provenance_json FROM documents
                     WHERE source_kind = ? AND deleted_at IS NULL""",
-                (SOURCE,),
+                (self.source,),
             ).fetchall()
         for row in rows:
             self.page_docs[str(row["source_external_id"])] = _Target(row["id"], row["title"])
@@ -1209,7 +1217,7 @@ class _Importer:
         for index, notebook in enumerate(notebooks):
             nb_key = notebook.get("id") or notebook.get("file_identity") or notebook.get("name")
             nb_segment = (f"notebook:{nb_key}", str(notebook.get("name") or "OneNote"))
-            nb_folder = sources.ensure_folder_path(self.db_path, SOURCE, [nb_segment], parent_id=self.folder_id)
+            nb_folder = sources.ensure_folder_path(self.db_path, self.source, [nb_segment], parent_id=self.folder_id)
             report = notebook.get("report") or {}
             entry = {
                 "name": nb_segment[1], "folder_id": nb_folder, "sections": 0,
@@ -1253,7 +1261,7 @@ class _Importer:
             notebook_info.append(info)
             planned = len(plan)
             for segments, section in _sections(notebook.get("children") or [], [nb_segment]):
-                folder = sources.ensure_folder_path(self.db_path, SOURCE, segments, parent_id=self.folder_id)
+                folder = sources.ensure_folder_path(self.db_path, self.source, segments, parent_id=self.folder_id)
                 info["folder_keys"].update(key for key, _ in segments)
                 if section is None:
                     continue
@@ -1396,12 +1404,14 @@ class _Importer:
             "source_path": _source_path(page.get("source_path") or [], label),
             "extra": {"onenote": onenote_extra},
         }
+        if self.source == PACKAGE_SOURCE:
+            provenance["extra"]["package"] = {"app": self.generator}
         if (isinstance(source_url, str) and source_url.lower().startswith(("http://", "https://"))
                 and len(source_url) <= MAX_SOURCE_PATH):
             provenance["source_url"] = source_url
         result = sources.upsert_document_from_source(
             self.db_path,
-            source=SOURCE,
+            source=self.source,
             external_id=guid,
             title=title,
             blocks=sources.source_blocks(blocks),
@@ -1486,7 +1496,7 @@ class _Importer:
             docs = connection.execute(
                 """SELECT id, folder_id, source_external_id, provenance_json FROM documents
                     WHERE source_kind = ? AND deleted_at IS NULL""",
-                (SOURCE,),
+                (self.source,),
             ).fetchall()
 
         def chain(folder_id: str | None) -> list[sqlite3.Row]:
@@ -1500,7 +1510,7 @@ class _Importer:
 
         def source_keys(rows: list[sqlite3.Row]) -> list[str]:
             return [str(row["source_external_id"]) for row in rows
-                    if row["source_kind"] == SOURCE and row["source_external_id"]]
+                    if row["source_kind"] == self.source and row["source_external_id"]]
 
         failed = info["failed_paths"]
         removed_ids: list[str] = []
@@ -1523,12 +1533,12 @@ class _Importer:
             entry["pages_removed_in_source"] = [
                 {key: item[key] for key in ("document_id", "title", "source_path",
                                             "source_removed_at", "newly_removed")}
-                for item in sources.mark_documents_source_removed(self.db_path, SOURCE, removed_ids)
+                for item in sources.mark_documents_source_removed(self.db_path, self.source, removed_ids)
             ]
         # Section (group) folders of this notebook that the export no longer has.
         for folder_id, row in folders.items():
             key = str(row["source_external_id"] or "")
-            if row["source_kind"] != SOURCE or not key.startswith(("section:", "group:")):
+            if row["source_kind"] != self.source or not key.startswith(("section:", "group:")):
                 continue
             rows = chain(folder_id)
             if notebook_key not in source_keys(rows) or key in info["folder_keys"]:

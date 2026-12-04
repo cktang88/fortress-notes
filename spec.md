@@ -245,7 +245,13 @@ A page the source no longer has is never deleted here: its note is marked
 `source_removed_at` and reported. The refresh state is the note's `sync_json`
 (docs/block-model.md §6).
 
-## 7b. OneNote import (`onenote_import.py`, `onenote_graph.py`)
+## 7b. OneNote import and notes packages (`onenote_import.py`, `onenote_graph.py`)
+
+The importer reads one format (tools/fortress-onenote/SCHEMA.md). Other apps can write
+it too: a **notes package** (File › Import › Notes Package (.zip)…, the same import
+job). Notes from a manifest whose `generator.name` isn't Fortress's OneNote converter
+or downloader are `package_import`, labelled with that app's name (`source_app` in a
+note's info), and keyed the same way, so re-importing a newer package refreshes them.
 
 Decisions and background: [docs/onenote-import.md](docs/onenote-import.md). Two
 inputs, one importer:
