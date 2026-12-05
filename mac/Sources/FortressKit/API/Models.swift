@@ -220,6 +220,8 @@ public struct BlockDocument: Codable, Hashable, Identifiable, Sendable {
 public struct ResolvedLinks: Codable, Hashable, Sendable {
     public struct DocumentTarget: Codable, Hashable, Sendable {
         public var title: String
+        /// The note is in the Trash: the link stays, shown as a link to a trashed note.
+        public var trashed: Bool? = nil
     }
 
     public struct BlockTarget: Codable, Hashable, Sendable {
@@ -227,11 +229,13 @@ public struct ResolvedLinks: Codable, Hashable, Sendable {
         public var documentTitle: String?
         public var type: String?
         public var text: String
+        /// Its note is in the Trash.
+        public var trashed: Bool? = nil
 
         enum CodingKeys: String, CodingKey {
             case documentId = "document_id"
             case documentTitle = "document_title"
-            case type, text
+            case type, text, trashed
         }
     }
 

@@ -249,4 +249,52 @@ import Testing
         await model.moveToTrash(id: "n2", removeLinks: false)
         #expect(backend.sent("DELETE") == ["DELETE /api/block-documents/n2"])
     }
+
+    // MARK: 4. A link to a trashed note
+
+    @Test func aLinkToATrashedNoteIsCrossedOutAndOffersToRestore() throws {
+        let controller = BlockEditorController(baseURL: URL(string: "http://127.0.0.1:9")!)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.scrollView
+        defer { window.close() }
+        controller.context.adoptResolvedLinks(ResolvedLinks(documents: [
+            "N1": .init(title: "Battlefield 6", trashed: true), "N2": .init(title: "Packing list"),
+        ]))
+        controller.load([EditorBlock(id: "a", runs: [
+            InlineRun("See "), .atomic(NoteLinks.documentNode(id: "N1")), InlineRun(" and "),
+            .atomic(NoteLinks.documentNode(id: "N2")),
+        ])])
+        window.makeFirstResponder(controller.textView)
+        let storage = controller.storage
+        // Its title, not "Untitled" (the server used to leave trashed targets out).
+        #expect(storage.string == "See Battlefield 6 and Packing list\n")
+        #expect(storage.attribute(.strikethroughStyle, at: 5, effectiveRange: nil) != nil)
+        #expect(storage.attribute(.toolTip, at: 5, effectiveRange: nil) as? String == "In Trash")
+        #expect(storage.attribute(.strikethroughStyle, at: 23, effectiveRange: nil) == nil)
+        // Restyled after an edit, it stays crossed out.
+        controller.textView.insertText("!", replacementRange: NSRange(location: 0, length: 0))
+        #expect(storage.attribute(.strikethroughStyle, at: 6, effectiveRange: nil) != nil)
+
+        // Clicking it offers to restore it; a live link opens its note.
+        let model = AppModel(api: APIClient(baseURL: URL(string: "http://127.0.0.1:9")!))
+        model.connectsOnAppear = false
+        model.followNoteLink(to: "N1", inTrash: controller.context.trashedTargets.contains("N1"), title: "Battlefield 6")
+        #expect(model.trashedLink == TrashedLink(id: "N1", title: "Battlefield 6"))
+        #expect(model.openNoteId == nil)
+        model.trashedLink = nil
+        model.followNoteLink(to: "N2", inTrash: controller.context.trashedTargets.contains("N2"), title: "Packing list")
+        #expect(model.openNoteId == "N2")
+        // Once restored, the server answers it without `trashed`: a plain link again.
+        controller.context.adoptResolvedLinks(ResolvedLinks(documents: ["N1": .init(title: "Battlefield 6")]))
+        #expect(!controller.context.trashedTargets.contains("N1"))
+    }
+
+    @Test func resolvedLinksDecodeTheTrashedMark() throws {
+        let json = Data(#"{"documents": {"a": {"title": "A", "trashed": true}, "b": {"title": "B"}}, "blocks": {"c": {"text": "C", "trashed": true}}}"#.utf8)
+        let links = try JSONDecoder().decode(ResolvedLinks.self, from: json)
+        #expect(links.documents["a"]?.trashed == true)
+        #expect(links.documents["b"]?.trashed == nil)
+        #expect(links.blocks["c"]?.trashed == true)
+    }
 }

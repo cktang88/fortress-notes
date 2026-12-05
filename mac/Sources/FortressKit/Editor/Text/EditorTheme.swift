@@ -254,6 +254,12 @@ struct EditorTheme: Sendable {
         return made
     }
 
+    /// A link to a note in the Trash: dimmed and crossed out; clicking it offers to restore it.
+    static var trashedLink: [NSAttributedString.Key: Any] {
+        [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: NSColor.secondaryLabelColor,
+         .toolTip: String(localized: "In Trash")]
+    }
+
     static let presentationKeys: [NSAttributedString.Key] = [
         .font, .paragraphStyle, .foregroundColor, .backgroundColor, .underlineStyle,
         .strikethroughStyle, .strikethroughColor, .link, .toolTip, .baselineOffset, .fnStyled,
@@ -299,6 +305,7 @@ struct EditorTheme: Sendable {
                     updated[.link] = url
                     updated[.toolTip] = String(localized: "Open note")
                 }
+                if let box = node as? NodeBox, box.trashed { updated.merge(Self.trashedLink) { $1 } }
             }
             if let attachment = attributes[.attachment] { updated[.attachment] = attachment }
             if foreign {

@@ -92,12 +92,19 @@ class TrashLinksTests(unittest.TestCase):
         self.assertEqual(games["source_text"], "Playing Battlefield 6 is fun")
         self.assertEqual(by_source[(self.block_ref["id"], self.target_block)]["label"], "Squads and destruction")
 
-    def test_move_to_trash_keeps_links(self) -> None:
+    def test_move_to_trash_keeps_links_marked_as_trashed(self) -> None:
         before = self.content(self.doc_link)
         self.assertEqual(self.trash(self.target, remove_links=False).status_code, 204)
         self.assertEqual(self.content(self.doc_link), before)
+        resolved = self.get(self.doc_link)["resolved_links"]
+        self.assertEqual(resolved["documents"][self.target["id"]], {"title": "Battlefield 6", "trashed": True})
+        blocks = self.get(self.block_ref)["resolved_links"]["blocks"]
+        self.assertTrue(blocks[self.target_block]["trashed"])
+
         self.assertEqual(self.client.post(f"/api/trash/{self.target['id']}/restore").status_code, 200)
         self.assertEqual(self.content(self.doc_link), before)
+        self.assertEqual(self.get(self.doc_link)["resolved_links"]["documents"][self.target["id"]],
+                         {"title": "Battlefield 6"})
 
     def test_remove_links_turns_each_kind_of_link_into_its_text(self) -> None:
         revisions = {note["id"]: self.get(note)["revision"] for note in (self.doc_link, self.block_ref, self.both)}

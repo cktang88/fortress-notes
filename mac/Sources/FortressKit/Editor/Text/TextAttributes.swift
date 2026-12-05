@@ -98,7 +98,12 @@ final class MarksBox: NSObject, Sendable {
 
 final class NodeBox: NSObject, Sendable {
     let node: JSONValue
-    init(_ node: JSONValue) { self.node = node }
+    /// A link to a note in the Trash (or a block of one): shown crossed out.
+    let trashed: Bool
+    init(_ node: JSONValue, trashed: Bool = false) {
+        self.node = node
+        self.trashed = trashed
+    }
 }
 
 extension NSAttributedString {

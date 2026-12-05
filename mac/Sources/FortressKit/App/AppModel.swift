@@ -64,6 +64,8 @@ public final class AppModel {
     public var isEmptyTrashConfirmationShown = false
     /// "“X” is linked from 3 notes": asked before a linked note goes to the Trash.
     public var pendingTrash: TrashConfirmation?
+    /// A link to a note in the Trash was clicked: offer to restore it.
+    public var trashedLink: TrashedLink?
 
     /// A window over a new library of its own (tests, previews).
     public convenience init(api: APIClient = APIClient()) {

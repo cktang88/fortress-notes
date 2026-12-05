@@ -100,7 +100,7 @@ enum InlineNodes {
             location = run.location
             // The original is outside the inserted run: every label in it is a new node.
             while location < NSMaxRange(run) {
-                copies.append((NSRange(location: location, length: shown.length), NodeBox(box.node)))
+                copies.append((NSRange(location: location, length: shown.length), NodeBox(box.node, trashed: box.trashed)))
                 location += shown.length
             }
         }

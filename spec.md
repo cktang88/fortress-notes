@@ -89,8 +89,9 @@ What must stay true whatever changes:
    client reloads and re-applies). A retried `transaction_id` is never applied twice.
 3. **Block ids are stable for life**: edits, moves, renames, re-imports of an
    unchanged paragraph and restores keep them, so links and block references never
-   break silently. A link to a trashed target is kept (whole again on restore); a
-   link to a note deleted forever becomes its plain text (backend/app/links.py).
+   break silently. A link to a trashed target is kept and shown crossed out ("In
+   Trash"; clicking it offers to restore the note); a link to a note deleted forever
+   becomes its plain text (backend/app/links.py).
 4. **Links show the target's current title or text**; labels are never stored.
 5. **Reads never write.** Opening a note is recorded by a separate `POST …/opened`.
 6. **Undo belongs to the editor** (per note, named steps) and saves as ordinary

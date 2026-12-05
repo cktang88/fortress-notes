@@ -60,9 +60,11 @@ enum DocumentText {
                 // An inline node shows its label as text (a note's current title, a
                 // referenced block's text); all of it reads back as the one node.
                 var attributes = base(info: info, marks: InlineMarks(), theme: theme)
-                attributes[.fnNode] = NodeBox(node)
+                let trashed = context.isTrashed(node)
+                attributes[.fnNode] = NodeBox(node, trashed: trashed)
                 // A note link opens its note when clicked (see `clickedOnLink`).
                 if let id = NoteLinks.documentTarget(node), let url = NoteLinks.documentURL(id: id) { attributes[.link] = url }
+                if trashed { attributes.merge(EditorTheme.trashedLink) { $1 } }
                 output.append(NSAttributedString(string: label(of: node, context: context), attributes: attributes))
                 continue
             }

@@ -17,6 +17,8 @@ final class AttachmentContext {
     var referenceText: [String: String] = [:]
     /// Current titles of linked notes (note links show them; labels are never stored).
     var documentTitles: [String: String] = [:]
+    /// Linked notes (and referenced blocks) that are in the Trash.
+    var trashedTargets: Set<String> = []
     @ObservationIgnored private var resolving: Set<String> = []
     @ObservationIgnored var resolveReference: ((String) async -> String?)?
     @ObservationIgnored var relayout: (() -> Void)?
@@ -42,8 +44,20 @@ final class AttachmentContext {
     /// Block references show the text the server resolved for them (living links).
     func adoptResolvedLinks(_ links: ResolvedLinks?) {
         guard let links else { return }
-        for (id, block) in links.blocks { referenceText[id] = block.text }
-        for (id, document) in links.documents { documentTitles[id] = document.title }
+        for (id, block) in links.blocks {
+            referenceText[id] = block.text
+            if block.trashed == true { trashedTargets.insert(id) } else { trashedTargets.remove(id) }
+        }
+        for (id, document) in links.documents {
+            documentTitles[id] = document.title
+            if document.trashed == true { trashedTargets.insert(id) } else { trashedTargets.remove(id) }
+        }
+    }
+
+    /// Whether a note link or block reference points into a note in the Trash.
+    func isTrashed(_ node: JSONValue) -> Bool {
+        guard let id = NoteLinks.documentTarget(node) ?? NoteLinks.blockTarget(node) else { return false }
+        return trashedTargets.contains(id)
     }
 
     func url(for string: String) -> URL? {

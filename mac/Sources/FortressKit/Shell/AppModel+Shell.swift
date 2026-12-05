@@ -380,6 +380,21 @@ extension AppModel {
         await session.refreshIfChangedElsewhere()
     }
 
+    /// A note link was clicked: opens the note, or, when it is in the Trash, offers to
+    /// restore it (`trashedLink`).
+    public func followNoteLink(to id: String, blockId: String? = nil, inTrash: Bool, title: String) {
+        if inTrash || library.trashedNoteIds.contains(id) {
+            trashedLink = TrashedLink(id: id, title: title)
+        } else {
+            open(noteId: id, blockId: blockId)
+        }
+    }
+
+    /// A link to a trashed note was clicked: restore it (and open it), or leave it.
+    public func restoreAndOpen(_ link: TrashedLink) async {
+        trashedLink = nil
+        if await restore(trashedId: link.id) { open(noteId: link.id) }
+    }
 
     /// The note list's sort (View ▸ Sort By), as `NoteListView` reads it.
     var listSort: NoteSort {

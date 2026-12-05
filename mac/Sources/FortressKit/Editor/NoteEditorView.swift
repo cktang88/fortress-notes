@@ -171,7 +171,10 @@ struct BlockTextEditor: NSViewRepresentable {
             session.editorDidChange(leadingTexts: { controller.leadingTexts() })
         }
         controller.onFocusBlock = { id in model.focusedBlockId = id }
-        controller.onOpenNote = { id, block in model.open(noteId: id, blockId: block) }
+        controller.onOpenNote = { [weak controller] id, block in
+            model.followNoteLink(to: id, blockId: block, inTrash: controller?.context.trashedTargets.contains(id) == true,
+                                 title: controller?.context.documentTitles[id] ?? "")
+        }
         let documentId = session.documentId
         controller.searchNotes = { query in
             await Self.suggestions(for: query, excluding: documentId, model: model)

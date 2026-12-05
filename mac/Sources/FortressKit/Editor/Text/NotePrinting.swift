@@ -72,6 +72,7 @@ extension BlockEditorController {
         copy.context.pipeline = context.pipeline
         copy.context.referenceText = context.referenceText
         copy.context.documentTitles = context.documentTitles
+        copy.context.trashedTargets = context.trashedTargets
         copy.theme = theme
         let view = copy.textView
         let title = noteReference?().title ?? ""

@@ -186,6 +186,16 @@ struct ShellPresentations: ViewModifier {
             .sheet(item: $model.pendingTrash) { confirmation in
                 TrashConfirmationSheet(confirmation: confirmation)
             }
+            .alert(
+                model.trashedLink.map { "“\(NoteListing.displayTitle($0.title))” is in the Trash" } ?? "",
+                isPresented: Binding(get: { model.trashedLink != nil }, set: { if !$0 { model.trashedLink = nil } }),
+                presenting: model.trashedLink
+            ) { link in
+                Button("Restore and Open") { Task { await model.restoreAndOpen(link) } }
+                Button("Cancel", role: .cancel) { model.trashedLink = nil }
+            } message: { _ in
+                Text("Restore the note to open it. Links to it work again once it’s restored.")
+            }
             .sheet(isPresented: $model.isBackupsShown) {
                 BackupsView(isSheet: true)
                     .frame(width: 560, height: 420)

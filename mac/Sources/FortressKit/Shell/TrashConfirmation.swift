@@ -61,6 +61,17 @@ public struct TrashConfirmation: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A clicked link to a note in the Trash.
+public struct TrashedLink: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 struct TrashConfirmationSheet: View {
     @Environment(AppModel.self) private var model
     let confirmation: TrashConfirmation

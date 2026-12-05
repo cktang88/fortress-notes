@@ -1906,14 +1906,16 @@ def write_document_kinds(connection: sqlite3.Connection, document_id: str, kinds
 def _resolved_links(connection: sqlite3.Connection, document_id: str) -> dict[str, dict]:
     """Live link targets of a document's blocks, keyed by ID (two queries)."""
 
+    # Targets in the Trash are listed too, marked ``trashed``: the link stays and
+    # reads as a link to a trashed note until it is restored (app/links.py).
     documents = {
-        row["id"]: {"title": row["title"]}
+        row["id"]: {"title": row["title"], **({"trashed": True} if row["deleted_at"] else {})}
         for row in connection.execute(
-            """SELECT DISTINCT target.id, target.title
+            """SELECT DISTINCT target.id, target.title, target.deleted_at
                  FROM document_refs AS refs
                  JOIN blocks AS source ON source.id = refs.source_block_id
                  JOIN documents AS target ON target.id = refs.target_document_id
-                WHERE source.document_id = ? AND target.deleted_at IS NULL""",
+                WHERE source.document_id = ?""",
             (document_id,),
         )
     }
@@ -1923,15 +1925,16 @@ def _resolved_links(connection: sqlite3.Connection, document_id: str) -> dict[st
             "document_title": row["title"],
             "type": row["type"],
             "text": row["text"],
+            **({"trashed": True} if row["deleted_at"] else {}),
         }
         for row in connection.execute(
             """SELECT DISTINCT target.id, target.document_id, target.type, target.text,
-                             target_doc.title
+                             target_doc.title, target_doc.deleted_at
                  FROM block_refs AS refs
                  JOIN blocks AS source ON source.id = refs.source_block_id
                  JOIN blocks AS target ON target.id = refs.target_block_id
                  JOIN documents AS target_doc ON target_doc.id = target.document_id
-                WHERE source.document_id = ? AND target_doc.deleted_at IS NULL""",
+                WHERE source.document_id = ?""",
             (document_id,),
         )
     }

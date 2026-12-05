@@ -152,6 +152,7 @@ final class BlockEditorController: NSObject, NSTextViewDelegate, NSTextStorageDe
         }
         child.context.referenceText = context.referenceText
         child.context.documentTitles = context.documentTitles
+        child.context.trashedTargets = context.trashedTargets
         child.context.session = context.session
         child.context.undoManager = context.undoManager
         child.parentEditor = self

@@ -128,7 +128,9 @@ class DocumentValidatorTests(ApiCase):
         self.assertEqual(self.client.delete(f"/api/block-documents/{target['id']}").status_code, 204)
         response = self.client.get(url, headers={"If-None-Match": tag})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["resolved_links"]["documents"], {})
+        # The link stays, marked as a link to a trashed note (app/links.py).
+        self.assertEqual(response.json()["resolved_links"]["documents"],
+                         {target["id"]: {"title": "Target", "trashed": True}})
 
     def test_metadata_changes_answer_metadata_without_building_the_tree(self) -> None:
         note = self.create("Note", "one\n\ntwo")
