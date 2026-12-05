@@ -394,11 +394,17 @@ def list_kinds():
 
 
 @app.delete("/api/block-documents/{document_id}", status_code=204)
-def delete_block_document(document_id: str):
+def delete_block_document(document_id: str, remove_links: bool = False):
+    """Move a note to the Trash. ``?remove_links=true`` also turns other notes' links
+    into it into plain text (app/links.py) and answers ``{"changed": [note ids]}``;
+    restoring the note puts them back."""
+
     try:
-        documents.trash(document_id)
+        changed = documents.trash(document_id, remove_links=remove_links)
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from exc
+    if remove_links:
+        return JSONResponse({"changed": changed})
     return Response(status_code=204)
 
 

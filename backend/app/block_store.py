@@ -923,20 +923,26 @@ def delete_document(path: Path, document_id: str) -> None:
     """Move a document to the trash: hidden everywhere, recoverable until purged."""
 
     initialize(path)
-    now = utc_now()
     with connection_scope(path, immediate=True) as connection:
-        row = connection.execute(
-            "SELECT folder_id, position FROM documents WHERE id = ? AND deleted_at IS NULL",
-            (document_id,),
-        ).fetchone()
-        if row is None:
-            raise KeyError("document not found")
-        connection.execute(
-            "UPDATE documents SET deleted_at = ?, updated_at = ? WHERE id = ?",
-            (now, now, document_id),
-        )
-        connection.execute("DELETE FROM blocks_fts WHERE document_id = ?", (document_id,))
-        shift_document_positions(connection, row["folder_id"], row["position"] + 1, -1)
+        trash_document_in(connection, document_id)
+
+
+def trash_document_in(connection: sqlite3.Connection, document_id: str) -> None:
+    """``delete_document`` inside a caller's write transaction."""
+
+    now = utc_now()
+    row = connection.execute(
+        "SELECT folder_id, position FROM documents WHERE id = ? AND deleted_at IS NULL",
+        (document_id,),
+    ).fetchone()
+    if row is None:
+        raise KeyError("document not found")
+    connection.execute(
+        "UPDATE documents SET deleted_at = ?, updated_at = ? WHERE id = ?",
+        (now, now, document_id),
+    )
+    connection.execute("DELETE FROM blocks_fts WHERE document_id = ?", (document_id,))
+    shift_document_positions(connection, row["folder_id"], row["position"] + 1, -1)
 
 
 def create_folder(
@@ -1384,7 +1390,7 @@ def document_backlinks(path: Path, document_id: str, limit: int = 100) -> list[d
                  FROM (
                     SELECT refs.source_block_id, source.document_id AS source_document_id,
                            source_doc.title AS source_document_title, source.text AS source_text,
-                           '' AS label, refs.target_block_id, source.updated_at AS updated_at
+                           target.text AS label, refs.target_block_id, source.updated_at AS updated_at
                       FROM block_refs AS refs
                       JOIN blocks AS source ON source.id = refs.source_block_id
                       JOIN documents AS source_doc ON source_doc.id = source.document_id
@@ -1396,7 +1402,7 @@ def document_backlinks(path: Path, document_id: str, limit: int = 100) -> list[d
                      UNION ALL
                     SELECT refs.source_block_id, source.document_id AS source_document_id,
                            source_doc.title AS source_document_title, source.text AS source_text,
-                           '' AS label, NULL AS target_block_id, source.updated_at AS updated_at
+                           target_doc.title AS label, NULL AS target_block_id, source.updated_at AS updated_at
                       FROM document_refs AS refs
                       JOIN blocks AS source ON source.id = refs.source_block_id
                       JOIN documents AS source_doc ON source_doc.id = source.document_id
@@ -1415,7 +1421,8 @@ def document_backlinks(path: Path, document_id: str, limit: int = 100) -> list[d
             "source_document_id": row["source_document_id"],
             "source_document_title": row["source_document_title"],
             "source_text": row["source_text"],
-            "label": row["label"],
+            # What the link reads as in source_text: the note's title, the block's label.
+            "label": block_label(str(row["label"])) if row["target_block_id"] else str(row["label"]),
             "target_block_id": row["target_block_id"],
         }
         for row in rows
@@ -2022,18 +2029,7 @@ def apply_transaction(
             raise KeyError("document not found")
         if base_revision != document["revision"]:
             raise DocumentRevisionConflict(document_id, base_revision, document["revision"])
-        revision = base_revision + 1
-        writer = _Writer(connection, document_id, now, revision)
-        for operation in operations:
-            writer.apply(operation)
-        refresh_derived(
-            connection, document_id, writer.content_changed, removed=writer.removed
-        )
-        connection.execute(
-            "UPDATE documents SET updated_at = ?, revision = ? WHERE id = ?",
-            (now, revision, document_id),
-        )
-        _refresh_auto_title(connection, document_id)
+        apply_operations(connection, document_id, operations, base_revision + 1, now)
         tree = _document_tree(connection, document_id, include_children)
         if tree is None:  # pragma: no cover - protected by the transaction above
             raise KeyError("document not found")
@@ -2045,6 +2041,28 @@ def apply_transaction(
                 (transaction_id, document_id, request_hash, now),
             )
     return tree
+
+
+def apply_operations(
+    connection: sqlite3.Connection,
+    document_id: str,
+    operations: list[BlockOperation],
+    revision: int,
+    now: str,
+) -> None:
+    """The edit itself, inside a caller's write transaction: the operations, derived
+    rows (links, search), the new ``revision`` and an automatic title. Every block
+    edit goes through here, so the change log (ETags, mirrors, re-indexing) follows."""
+
+    writer = _Writer(connection, document_id, now, revision)
+    for operation in operations:
+        writer.apply(operation)
+    refresh_derived(connection, document_id, writer.content_changed, removed=writer.removed)
+    connection.execute(
+        "UPDATE documents SET updated_at = ?, revision = ? WHERE id = ?",
+        (now, revision, document_id),
+    )
+    _refresh_auto_title(connection, document_id)
 
 
 class _Writer:

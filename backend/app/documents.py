@@ -22,7 +22,7 @@ from typing import Any
 
 import frontmatter
 
-from . import background, block_store, kinds, ocr as _ocr, textutil, vault
+from . import background, block_store, kinds, links, ocr as _ocr, textutil, vault
 from .config import get_settings
 from .portability import note_markdown
 from .models import NoteCreate, NoteUpdate
@@ -239,9 +239,19 @@ def update(document_id: str, data: NoteUpdate) -> tuple[dict, tuple]:
 # --- Trash: deleted notes stay recoverable until someone empties it ---------------
 
 
-def trash(document_id: str) -> None:
+def trash(document_id: str, remove_links: bool = False) -> list[str]:
+    """Move a note to the Trash; ``remove_links`` also turns other notes' links into
+    it into text (app/links.py), in the same transaction. The notes that changed."""
+
     db_path, _ = _paths()
-    block_store.delete_document(db_path, document_id)
+    if not remove_links:
+        block_store.delete_document(db_path, document_id)
+        return []
+    block_store.initialize(db_path)
+    with block_store.connection_scope(db_path, immediate=True) as connection:
+        block_store.trash_document_in(connection, document_id)
+        links.forget(connection, [document_id])
+        return links.remove_links(connection, [document_id], remember_for=document_id)
 
 
 def restore(document_id: str) -> dict[str, object]:
@@ -313,6 +323,8 @@ def restore_document(path: Path, document_id: str) -> dict[str, object]:
         # Trashing removed the document from search; put it back. (Links to and
         # from it were kept: link rows don't depend on their target being live.)
         write.rederive(document_id)
+        # Links "Remove Links & Move to Trash" took out come back (app/links.py).
+        links.restore_links(connection, document_id)
     return {"id": document_id, "folder_id": folder_id, "position": position}
 
 
@@ -324,7 +336,7 @@ def purge_document(path: Path, document_id: str) -> None:
             "SELECT 1 FROM documents WHERE id = ? AND deleted_at IS NOT NULL", (document_id,)
         ).fetchone() is None:
             raise KeyError("document is not in the trash")
-        write.purge([document_id])
+        _purge(write, [document_id])
 
 
 def empty_trash_at(path: Path) -> list[str]:
@@ -337,8 +349,17 @@ def empty_trash_at(path: Path) -> list[str]:
                 "SELECT id FROM documents WHERE deleted_at IS NOT NULL"
             ).fetchall()
         ]
-        write.purge(ids)
+        _purge(write, ids)
     return ids
+
+
+def _purge(write: block_store.DocumentWrite, ids: list[str]) -> None:
+    """Delete notes for good; links into them in the notes left become text (a link
+    to a note that no longer exists has nothing to show or open: app/links.py)."""
+
+    links.remove_links(write.connection, ids, live_only=False)
+    links.forget(write.connection, ids)
+    write.purge(ids)
 
 
 # --- Quick capture -----------------------------------------------------------
