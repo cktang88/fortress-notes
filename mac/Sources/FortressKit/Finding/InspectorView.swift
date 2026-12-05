@@ -61,6 +61,7 @@ struct InspectorView: View {
                            api: model.api)
             inspector.focus(blockId: model.focusedBlockId, version: focus.version, api: model.api)
         }
+        .onChange(of: model.library.trashedNoteIds) { _, ids in inspector.drop(documentIds: ids) }
         .onChange(of: focus, initial: true) { _, focus in
             inspector.focus(blockId: focus.blockId, version: focus.version, api: model.api)
         }

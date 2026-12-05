@@ -168,6 +168,21 @@ final class InspectorModel {
         }
     }
 
+    // MARK: Trash
+
+    /// Notes moved to the Trash leave related notes, backlinks and "Seen before" at once;
+    /// cached answers that list them are forgotten.
+    func drop(documentIds ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        if related.contains(where: { ids.contains($0.note.id) }) { related.removeAll { ids.contains($0.note.id) } }
+        if backlinks.contains(where: { ids.contains($0.sourceDocumentId) }) { backlinks.removeAll { ids.contains($0.sourceDocumentId) } }
+        if seenBefore.contains(where: { ids.contains($0.note.id) }) { seenBefore.removeAll { ids.contains($0.note.id) } }
+        notes.removeAll { entry in
+            entry.related.contains { ids.contains($0.note.id) } || entry.backlinks.contains { ids.contains($0.sourceDocumentId) }
+        }
+        seen.removeAll { results in results.contains { ids.contains($0.note.id) } }
+    }
+
     // MARK: Text in pictures
 
     /// Reloads Info now (a picture of this note was just read).

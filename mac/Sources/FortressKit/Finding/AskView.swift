@@ -280,7 +280,9 @@ struct AskTurnView: View {
     @ViewBuilder private func closestPassages(_ sources: [AskSource]) -> some View {
         if !sources.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(sources.prefix(5))) { source in
+                // Notes moved to the Trash since the answer came are left out.
+                let trashed = model.library.trashedNoteIds
+                ForEach(Array(sources.filter { !trashed.contains($0.documentId) }.prefix(5))) { source in
                     PassageCard(title: source.documentTitle, text: source.text, number: nil) {
                         model.open(noteId: source.documentId, blockId: source.blockId)
                     }
@@ -294,9 +296,13 @@ struct AskTurnView: View {
             Text("Sources")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.themeSecondary)
+            let trashed = model.library.trashedNoteIds
             ForEach(Array(state.citations.enumerated()), id: \.element.blockId) { index, citation in
-                PassageCard(title: citation.documentTitle, text: citation.quote, number: index + 1) {
-                    model.open(noteId: citation.documentId, blockId: citation.blockId)
+                // Numbered as in the answer; a source moved to the Trash since isn't listed.
+                if !trashed.contains(citation.documentId) {
+                    PassageCard(title: citation.documentTitle, text: citation.quote, number: index + 1) {
+                        model.open(noteId: citation.documentId, blockId: citation.blockId)
+                    }
                 }
             }
         }

@@ -67,6 +67,8 @@ final class SearchController {
     @ObservationIgnored private var recent = ExpiringCache<String, [SearchMatch]>(capacity: 24, lifetime: 20)
     /// The query whose request is waiting or in flight (nil when none is).
     @ObservationIgnored private var inFlightQuery: String?
+    /// Notes moved to the Trash: never shown, even in an answer already on its way.
+    @ObservationIgnored private var trashed: Set<String> = []
 
     init(debounce: Duration = .milliseconds(150)) {
         self.debounce = debounce
@@ -153,7 +155,8 @@ final class SearchController {
         isSearching = false
         inFlightQuery = nil
         switch outcome {
-        case .success(let matches):
+        case .success(let answer):
+            let matches = trashed.isEmpty ? answer : answer.filter { !trashed.contains($0.documentId) }
             if remember { recent.insert(matches, for: query, now: .now) }
             results = matches
             resultsQuery = query
@@ -169,6 +172,18 @@ final class SearchController {
             errorMessage = error.localizedDescription
             pending = nil
         }
+    }
+
+    /// Notes moved to the Trash leave the visible results at once (no new search), and
+    /// answers remembered from before are forgotten.
+    func drop(documentIds: Set<String>) {
+        guard documentIds != trashed else { return }
+        trashed = documentIds
+        recent.removeAll()
+        let kept = results.filter { !documentIds.contains($0.documentId) }
+        guard kept.count != results.count else { return }
+        results = kept
+        if case .result(let id) = selection, !kept.contains(where: { $0.id == id }) { selection = defaultSelection }
     }
 
     /// Moves the highlight up or down, staying within the rows.

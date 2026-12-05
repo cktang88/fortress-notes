@@ -39,6 +39,14 @@ struct SearchResultsView: View {
                                     controller.selection = row
                                     perform(.open(documentId: match.documentId, blockId: match.blockId))
                                 }
+                                .contextMenu {
+                                    Button("Open") { perform(.open(documentId: match.documentId, blockId: match.blockId)) }
+                                    Button("Open in New Window") { model.library.openWindow?(match.documentId) }
+                                    Divider()
+                                    Button("Move to Trash", role: .destructive) {
+                                        Task { await model.trashNote(id: match.documentId) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -59,6 +67,10 @@ struct SearchResultsView: View {
         .onChange(of: model.query, initial: true) { _, query in
             let api = model.api
             controller.update(query: query) { try await api.search($0) }
+        }
+        .onChange(of: model.library.trashedNoteIds, initial: true) { _, ids in
+            // A note moved to the Trash (from anywhere) leaves the results at once.
+            controller.drop(documentIds: ids)
         }
         .onDisappear { controller.cancel() }
         .onLocalKeyDown(handleKey)

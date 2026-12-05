@@ -21,6 +21,9 @@ public final class Library {
     public let backend = BackendController()
     /// Notes in the Trash, loaded when the Trash is shown.
     public var trash: [TrashedDocument] = []
+    /// Notes moved to the Trash from this app (until restored): search results, the
+    /// inspector and Ask's sources drop them at once, without asking the server again.
+    public var trashedNoteIds: Set<String> = []
     public var backups: [Backup] = []
     /// The OneNote import, which keeps running when its sheet (or its window) is closed.
     public let oneNoteImport = OneNoteImporter()

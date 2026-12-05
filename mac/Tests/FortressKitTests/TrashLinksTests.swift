@@ -122,5 +122,54 @@ import Testing
         await model.restore(trashedId: "n8", announce: false)
         #expect(listed() == ["n8"])
         #expect(bookCount() == 1)
+        #expect(model.library.trashedNoteIds == ["n2"])
+    }
+
+    // MARK: 2. Active search results, the inspector, Ask
+
+    @Test func aTrashedNotesSearchResultsGoAtOnceWithoutSearchingAgain() async {
+        let stub = FindingStub { _ in .json(PerfData.passages(4)) }  // documents d0…d3
+        let api = stub.api
+        let controller = SearchController(debounce: .zero)
+        controller.update(query: "ryokan") { try await api.search($0) }
+        await eventually { controller.resultsQuery == "ryokan" }
+        #expect(controller.selection == .result("b0"))
+
+        controller.drop(documentIds: ["d0", "d2"])
+        #expect(controller.results.map(\.documentId) == ["d1", "d3"])
+        #expect(controller.selection == .result("b1"))  // the highlight moved off the trashed one
+        #expect(stub.count("/api/unified-search") == 1)
+
+        // Typing the same words again later doesn't bring them back from the recent answers.
+        controller.update(query: "ryokanx") { try await api.search($0) }
+        await eventually { controller.resultsQuery == "ryokanx" }
+        #expect(!controller.results.contains { $0.documentId == "d0" })
+        controller.update(query: "ryokan") { try await api.search($0) }
+        await eventually { controller.resultsQuery == "ryokan" }
+        #expect(controller.results.map(\.documentId) == ["d1", "d3"])
+    }
+
+    @Test func theInspectorDropsATrashedNoteFromRelatedBacklinksAndSeenBefore() async {
+        let stub = FindingStub { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/backlinks") {
+                return .json([TrashLinksTests.backlink(from: "x-n0", title: "A", block: "b", text: "t", label: "")])
+            }
+            if path.hasSuffix("/related") {
+                if request.url?.query?.contains("block_id") == true { return .json(PerfData.related("x", count: 2)) }
+                return .json(PerfData.related("x", count: 3))
+            }
+            return FindingStub.Reply(body: Data("{}".utf8))
+        }
+        let inspector = InspectorModel(seenDebounce: .zero, infoDebounce: .zero)
+        inspector.show(noteId: "open", revision: "1", fallback: NoteInfo(), api: stub.api)
+        await eventually { inspector.related.count == 3 && inspector.backlinks.count == 1 }
+        inspector.focus(blockId: "blk", version: 1, api: stub.api)
+        await eventually { inspector.seenBefore.count == 2 }
+
+        inspector.drop(documentIds: ["x-n0"])
+        #expect(inspector.related.map(\.note.id) == ["x-n1", "x-n2"])
+        #expect(inspector.backlinks.isEmpty)
+        #expect(inspector.seenBefore.map(\.note.id) == ["x-n1"])
     }
 }

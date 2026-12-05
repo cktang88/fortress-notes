@@ -326,6 +326,7 @@ extension AppModel {
         let visible = NoteListing.sorted(NoteListing.notes(in: scope, navigation: navigation), by: listSort)
         do {
             try await api.trashDocument(id: id)
+            library.trashedNoteIds.insert(id)
             if openNoteId == id {
                 // Keep the list's place: open the neighbour, like Mail.
                 let index = visible.firstIndex { $0.id == id }
@@ -554,6 +555,7 @@ extension AppModel {
     public func restore(trashedId id: String, announce: Bool = true) async {
         do {
             try await api.restore(documentId: id)
+            library.trashedNoteIds.remove(id)
             registerUndo("Restore") { await $0.trashNote(id: id) } redo: { await $0.restore(trashedId: id) }
             if announce {
                 let title = trash.first { $0.id == id }.map { NoteListing.displayTitle($0.title) }
