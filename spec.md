@@ -89,7 +89,8 @@ What must stay true whatever changes:
    client reloads and re-applies). A retried `transaction_id` is never applied twice.
 3. **Block ids are stable for life**: edits, moves, renames, re-imports of an
    unchanged paragraph and restores keep them, so links and block references never
-   break silently. A link to a trashed or missing target is kept and shown broken.
+   break silently. A link to a trashed target is kept (whole again on restore); a
+   link to a note deleted forever becomes its plain text (backend/app/links.py).
 4. **Links show the target's current title or text**; labels are never stored.
 5. **Reads never write.** Opening a note is recorded by a separate `POST …/opened`.
 6. **Undo belongs to the editor** (per note, named steps) and saves as ordinary
@@ -207,7 +208,15 @@ with `FORTRESS_TOKEN`, `FORTRESS_PARENT_PID` and, when built,
 ## 7. Workspace safety
 
 - **Trash.** Deleting a note moves it to the Trash (Undo toast); the Trash restores
-  notes or deletes them forever.
+  notes or deletes them forever. The note leaves every list, search result, the
+  inspector and Ask's sources at once. When other notes link to it, a sheet asks
+  first, listing each linking note (Open goes to the link): **Move to Trash** keeps
+  the links (shown as links to a trashed note, whole again on restore); **Remove
+  Links & Move to Trash** turns each link into the text it showed, in one
+  transaction, each changed note getting a new revision (mirror and search follow);
+  restoring the note (one Undo) puts back the links in blocks not edited since.
+  **Delete Forever / Empty Trash** turn any links left into deleted notes into their
+  text (a link to a note that no longer exists has nothing to show or open).
 - **Backups.** One automatic SQLite snapshot per day in `NOTES_DIR/.fortress-backups`
   (last 7 daily, 10 manual, 5 pre-restore). Restoring checks the snapshot's version,
   saves the current state as `pre-restore` first, and the mirror follows.

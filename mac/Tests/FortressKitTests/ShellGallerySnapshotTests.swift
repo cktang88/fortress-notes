@@ -52,6 +52,21 @@ import Testing
         try snapshot(MainWindow().environment(model), named: "shell-offline-light")
     }
 
+    /// "“Battlefield 6” is linked from 3 notes" (Remove Links & Move to Trash).
+    @Test func trashConfirmationSheet() throws {
+        let model = ShellFixtures.model()
+        let links = [
+            ("n1", "Games I play", "Playing Battlefield 6 with the squad on Fridays"),
+            ("n4", "Videos to watch", "Battlefield 6 trailer breakdown"),
+            ("n5", "Gift ideas", "Battlefield 6 season pass for Sam"),
+        ].map { Backlink(sourceBlockId: "b-\($0.0)", sourceDocumentId: $0.0, sourceDocumentTitle: $0.1,
+                         sourceText: $0.2, label: "Battlefield 6", targetBlockId: nil) }
+        let confirmation = try #require(TrashConfirmation(noteId: "bf6", title: "Battlefield 6", backlinks: links))
+        try both("trash-links", size: CGSize(width: 520, height: 400)) {
+            TrashConfirmationSheet(confirmation: confirmation).environment(model)
+        }
+    }
+
     @Test func backupsSheet() throws {
         let model = ShellFixtures.model()
         try both("backups", size: CGSize(width: 560, height: 420)) {

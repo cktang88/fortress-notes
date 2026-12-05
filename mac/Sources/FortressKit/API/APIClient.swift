@@ -157,6 +157,21 @@ public struct APIClient: Sendable {
         try await sendNoContent("DELETE", "api/block-documents/\(id)")
     }
 
+    /// Moves a note to the Trash and turns other notes' links into it into plain text
+    /// (restoring it puts them back). Answers the notes that changed.
+    public func trashDocumentRemovingLinks(id: String) async throws -> [String] {
+        struct Answer: Decodable { var changed: [String] }
+        defer { store.invalidateDocument(id) }
+        let request = try makeRequest("DELETE", "api/block-documents/\(id)", query: ["remove_links": "true"])
+        let changed = try await asMutation {
+            let (data, response) = try await load(request)
+            try check(response, body: data)
+            return try Self.decode(Answer.self, from: data).changed
+        }
+        changed.forEach(store.invalidateDocument)
+        return changed
+    }
+
     public func moveDocument(id: String, folderId: String?) async throws {
         let _: JSONValue = try await send(
             "POST", "api/block-documents/\(id)/move",

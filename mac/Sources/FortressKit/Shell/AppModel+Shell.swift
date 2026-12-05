@@ -319,13 +319,32 @@ extension AppModel {
         }
     }
 
-    /// Moves a note to the Trash and offers Undo.
+    /// Moves a note to the Trash and offers Undo. When other notes link to it, asks first
+    /// (`pendingTrash`): keep the links, or remove them with it.
     public func trashNote(id: String) async {
+        let title = NoteListing.displayTitle(
+            NoteListing.allDocuments(in: navigation.items).first { $0.id == id }?.title ?? openNote?.title ?? "")
+        if let links = try? await api.backlinks(documentId: id),
+           let confirmation = TrashConfirmation(noteId: id, title: title, backlinks: links) {
+            pendingTrash = confirmation
+            return
+        }
+        await moveToTrash(id: id)
+    }
+
+    /// Moves a note to the Trash (`removeLinks`: other notes' links into it become plain
+    /// text; restoring it puts them back) and offers Undo, which undoes both.
+    public func moveToTrash(id: String, removeLinks: Bool = false) async {
         // In the order the list shows them (View ▸ Sort By), so the next note opened is
         // the one that was under it.
         let visible = NoteListing.sorted(NoteListing.notes(in: scope, navigation: navigation), by: listSort)
         do {
-            try await api.trashDocument(id: id)
+            var unlinked: [String] = []
+            if removeLinks {
+                unlinked = try await api.trashDocumentRemovingLinks(id: id)
+            } else {
+                try await api.trashDocument(id: id)
+            }
             library.trashedNoteIds.insert(id)
             if openNoteId == id {
                 // Keep the list's place: open the neighbour, like Mail.
@@ -337,19 +356,30 @@ extension AppModel {
                     route = .empty
                 }
             }
-            let title = visible.first { $0.id == id }.map { NoteListing.displayTitle($0.title) }
-            show(Toast(message: title.map { "“\($0)” moved to Trash" } ?? "Moved to Trash", action: .restore(documentId: id)))
+            let title = NoteListing.allDocuments(in: navigation.items).first { $0.id == id }.map { NoteListing.displayTitle($0.title) }
+            var message = title.map { "“\($0)” moved to Trash" } ?? "Moved to Trash"
+            if !unlinked.isEmpty { message += unlinked.count == 1 ? ", link removed from 1 note" : ", links removed from \(unlinked.count) notes" }
+            show(Toast(message: message, action: .restore(documentId: id)))
             registerUndo("Move to Trash") { model in
                 await model.restore(trashedId: id, announce: false)
                 model.open(noteId: id)
             } redo: { model in
-                await model.trashNote(id: id)
+                await model.moveToTrash(id: id, removeLinks: removeLinks)
             }
         } catch {
             report(error)
         }
         await refreshNavigation()
+        await refreshOpenNote()
     }
+
+    /// The open note may have changed on the server (links into a trashed note removed or
+    /// put back): the editor shows the new version unless it has edits of its own.
+    func refreshOpenNote() async {
+        guard let id = openNoteId, let session = noteEditors.session(for: id) else { return }
+        await session.refreshIfChangedElsewhere()
+    }
+
 
     /// The note list's sort (View ▸ Sort By), as `NoteListView` reads it.
     var listSort: NoteSort {
@@ -552,19 +582,23 @@ extension AppModel {
         }
     }
 
-    public func restore(trashedId id: String, announce: Bool = true) async {
+    @discardableResult
+    public func restore(trashedId id: String, announce: Bool = true) async -> Bool {
         do {
             try await api.restore(documentId: id)
             library.trashedNoteIds.remove(id)
-            registerUndo("Restore") { await $0.trashNote(id: id) } redo: { await $0.restore(trashedId: id) }
+            registerUndo("Restore") { await $0.moveToTrash(id: id) } redo: { _ = await $0.restore(trashedId: id) }
             if announce {
                 let title = trash.first { $0.id == id }.map { NoteListing.displayTitle($0.title) }
                 show(Toast(message: title.map { "Restored “\($0)”" } ?? "Restored"))
             }
             await refreshNavigation()
+            await refreshOpenNote()
             if scope == .trash { await refreshTrash() }
+            return true
         } catch {
             report(error)
+            return false
         }
     }
 
@@ -572,6 +606,9 @@ extension AppModel {
         do {
             try await api.deleteForever(documentId: id)
             await refreshTrash()
+            // Links into it in other notes became plain text (backend/app/links.py).
+            await refreshNavigation()
+            await refreshOpenNote()
         } catch {
             report(error)
         }
@@ -582,6 +619,8 @@ extension AppModel {
             try await api.emptyTrash()
             selectedTrashId = nil
             await refreshTrash()
+            await refreshNavigation()
+            await refreshOpenNote()
         } catch {
             report(error)
         }

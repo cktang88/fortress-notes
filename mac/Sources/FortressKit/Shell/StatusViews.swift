@@ -183,6 +183,9 @@ struct ShellPresentations: ViewModifier {
             } message: {
                 Text("What is this note? A wine, a gift idea, a trip… Any kind of note you’ll want to find together.")
             }
+            .sheet(item: $model.pendingTrash) { confirmation in
+                TrashConfirmationSheet(confirmation: confirmation)
+            }
             .sheet(isPresented: $model.isBackupsShown) {
                 BackupsView(isSheet: true)
                     .frame(width: 560, height: 420)

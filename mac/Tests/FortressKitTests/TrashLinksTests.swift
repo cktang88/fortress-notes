@@ -172,4 +172,81 @@ import Testing
         #expect(inspector.backlinks.isEmpty)
         #expect(inspector.seenBefore.map(\.note.id) == ["x-n1"])
     }
+
+    // MARK: 3. Confirm when other notes link to it
+
+    @Test func aNoteNothingLinksToGoesToTheTrashAtOnce() async {
+        let backend = Backend()
+        let (model, stub) = makeModel(backend)
+        defer { withExtendedLifetime(stub) {} }
+        await model.trashNote(id: "n5")
+        #expect(model.pendingTrash == nil)
+        #expect(backend.sent("DELETE") == ["DELETE /api/block-documents/n5"])
+        #expect(model.toast?.actionLabel == "Undo")
+    }
+
+    @Test func aLinkedNoteAsksFirstAndCancelLeavesIt() async throws {
+        let backend = Backend(backlinks: ["n2": [
+            Self.backlink(from: "n1", title: "Kyoto trip", block: "b1", text: "Day one\nWatch Reading notes again", label: "Reading notes"),
+            Self.backlink(from: "n1", title: "Kyoto trip", block: "b2", text: "Also Reading notes", label: "Reading notes"),
+            Self.backlink(from: "n4", title: "Sourdough", block: "b3", text: "From Reading notes", label: "Reading notes"),
+            // A link inside the note itself isn't another note.
+            Self.backlink(from: "n2", title: "Reading notes", block: "b4", text: "see Reading notes", label: "Reading notes"),
+        ]])
+        let (model, stub) = makeModel(backend)
+        defer { withExtendedLifetime(stub) {} }
+        await model.trashNote(id: "n2")
+        let sheet = try #require(model.pendingTrash)
+        #expect(backend.sent("DELETE").isEmpty)  // nothing trashed yet
+        let title = NoteListing.displayTitle(try #require(model.openNoteTitle("n2")))
+        #expect(sheet.heading == "“\(title)” is linked from 2 notes")
+        #expect(sheet.linkingNotes.map(\.documentId) == ["n1", "n4"])
+        #expect(sheet.linkingNotes[0].line == "Watch Reading notes again")  // the line with the link
+        #expect(sheet.linkingNotes[0].blockId == "b1")
+        let highlighted = TrashConfirmation.highlighted(sheet.linkingNotes[0].line, label: "Reading notes")
+        // The link's words are a run of their own (styled), between the plain text around them.
+        #expect(highlighted.runs.map { String(highlighted[$0.range].characters) } == ["Watch ", "Reading notes", " again"])
+
+        // Cancel: the sheet goes, the note stays.
+        model.pendingTrash = nil
+        #expect(NoteListing.allDocuments(in: model.navigation.items).contains { $0.id == "n2" })
+    }
+
+    @Test func removeLinksAndMoveToTrashIsOneUndo() async throws {
+        let backend = Backend(backlinks: ["n2": [
+            Self.backlink(from: "n1", title: "Kyoto trip", block: "b1", text: "Watch Reading notes", label: "Reading notes"),
+        ]])
+        let (model, stub) = makeModel(backend)
+        defer { withExtendedLifetime(stub) {} }
+        let undo = UndoManager()
+        model.undoManager = undo
+        await model.trashNote(id: "n2")
+        #expect(model.pendingTrash != nil)
+        model.pendingTrash = nil
+        await model.moveToTrash(id: "n2", removeLinks: true)
+        #expect(backend.sent("DELETE") == ["DELETE /api/block-documents/n2?remove_links=true"])
+        #expect(!NoteListing.allDocuments(in: model.navigation.items).contains { $0.id == "n2" })
+        #expect(undo.undoActionName == "Move to Trash")
+
+        // One Undo: the note back (the server puts the links back with it).
+        undo.undo()
+        try await waitUntil { backend.sent("POST /api/trash/n2/restore").count == 1 }
+        try await waitUntil { NoteListing.allDocuments(in: model.navigation.items).contains { $0.id == "n2" } }
+        // Redo trashes it the same way again, without asking.
+        try await waitUntil { undo.canRedo }
+        undo.redo()
+        try await waitUntil { backend.sent("DELETE").count == 2 }
+        #expect(backend.sent("DELETE").last == "DELETE /api/block-documents/n2?remove_links=true")
+        #expect(model.pendingTrash == nil)
+    }
+
+    @Test func moveToTrashFromTheSheetKeepsTheLinks() async {
+        let backend = Backend(backlinks: ["n2": [
+            Self.backlink(from: "n1", title: "Kyoto trip", block: "b1", text: "Watch Reading notes", label: "Reading notes"),
+        ]])
+        let (model, stub) = makeModel(backend)
+        defer { withExtendedLifetime(stub) {} }
+        await model.moveToTrash(id: "n2", removeLinks: false)
+        #expect(backend.sent("DELETE") == ["DELETE /api/block-documents/n2"])
+    }
 }

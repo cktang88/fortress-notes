@@ -62,6 +62,8 @@ public final class AppModel {
     public var askFocusRequest = 0
     /// The Empty Trash confirmation (Trash toolbar or File ▸ Empty Trash…).
     public var isEmptyTrashConfirmationShown = false
+    /// "“X” is linked from 3 notes": asked before a linked note goes to the Trash.
+    public var pendingTrash: TrashConfirmation?
 
     /// A window over a new library of its own (tests, previews).
     public convenience init(api: APIClient = APIClient()) {
