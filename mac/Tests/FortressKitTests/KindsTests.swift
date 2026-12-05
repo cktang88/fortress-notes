@@ -67,6 +67,15 @@ import Testing
         }
     }
 
+    /// The tree encodes as the server sends it (stubs answer with an encoded tree).
+    @Test func navigationRoundTripsThroughJSON() throws {
+        let data = try JSONEncoder().encode(Self.navigation)
+        let decoded = try JSONDecoder().decode(NavigationResponse.self, from: data)
+        #expect(NoteListing.allDocuments(in: decoded.items).map(\.id) == NoteListing.allDocuments(in: Self.navigation.items).map(\.id))
+        #expect(NoteListing.folders(in: decoded.items).map(\.folder.id) == NoteListing.folders(in: Self.navigation.items).map(\.folder.id))
+        #expect(NoteListing.kinds(decoded) == NoteListing.kinds(Self.navigation))
+    }
+
     @Test func togglingAddsAtTheEndAndRemovesAnySpelling() {
         #expect(NoteListing.toggling("Book", in: ["Restaurant"]) == ["Restaurant", "Book"])
         #expect(NoteListing.toggling("book", in: ["Restaurant", "Book"]) == ["Restaurant"])

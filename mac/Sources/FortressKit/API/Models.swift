@@ -81,10 +81,16 @@ public enum NavigationNode: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
+    /// As the server sends it (with `kind`), so an encoded tree decodes again.
     public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: Keys.self)
         switch self {
-        case .folder(let folder): try folder.encode(to: encoder)
-        case .document(let document): try document.encode(to: encoder)
+        case .folder(let folder):
+            try container.encode(Kind.folder, forKey: .kind)
+            try folder.encode(to: encoder)
+        case .document(let document):
+            try container.encode(Kind.document, forKey: .kind)
+            try document.encode(to: encoder)
         }
     }
 }
