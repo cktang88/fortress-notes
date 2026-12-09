@@ -148,8 +148,8 @@ public final class OneNoteImporter {
         notice = nil
         phase = .uploading(0)
         do {
-            let job = try await api.startOneNoteImport(file: file, folderId: folderId) { fraction in
-                Task { @MainActor [weak self] in
+            let job = try await api.startOneNoteImport(file: file, folderId: folderId) { [weak self] fraction in
+                Task { @MainActor in
                     guard let self, case .uploading(let shown) = self.phase, fraction > shown else { return }
                     self.phase = .uploading(fraction)
                 }

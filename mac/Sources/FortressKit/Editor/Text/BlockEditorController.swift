@@ -291,7 +291,7 @@ final class BlockEditorController: NSObject, NSTextViewDelegate, NSTextStorageDe
             // save baseline, spell checks the first screens and lays the window out
             // (the run loop runs its queued blocks twice per pass, hence two hops).
             let generation = loadGeneration
-            Self.later { Self.later { [weak self] in self?.appendPendingBlocks(generation: generation) } }
+            Self.later { [weak self] in Self.later { self?.appendPendingBlocks(generation: generation) } }
         }
         // Touching `layoutManager` or inserting an NSTextTable anywhere silently switches
         // the view to TextKit 1 (and every later open to the slow path): catch it in debug.
