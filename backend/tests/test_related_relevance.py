@@ -94,6 +94,42 @@ class RelatedRelevanceApiTests(unittest.TestCase):
         )
         self.assertEqual(by_block, ["Garden"])
 
+    def test_a_paragraph_linking_to_the_note_does_not_make_its_note_related(self) -> None:
+        """The paragraph holding a link reads as the note's title, so it always matched:
+        notes that link here (already backlinks) filled the related list. They are
+        related only when the rest of them is."""
+
+        from app import embeddings, main
+
+        with tempfile.TemporaryDirectory() as directory:
+            settings = make_settings(Path(directory), embeddings_enabled=True)
+            with (
+                use_settings(settings),
+                patch.object(embeddings, "_get_model", return_value=_FakeColBERT()),
+                patch.object(embeddings, "_cache", embeddings._Cache()),
+                TestClient(main.app) as client,
+            ):
+                def create(title, body):
+                    return client.post("/api/block-documents", json={"title": title, "body": body}).json()["id"]
+
+                toolbox = create("Patch toolbox", "open source game engine tools with free sprite assets")
+                hub = create("Developer Tools", "[[Patch toolbox]] — @patch_gg · Game Engines")
+                gamedev = create(
+                    "Game Development",
+                    "[[Patch toolbox]]\n\nopen source game engine tools and free sprite assets to try",
+                )
+                other = create("Engines", "comparing open source game engine tools with free sprite assets")
+                backlinks = {b["source_document_id"] for b in client.get(f"/api/block-documents/{toolbox}/backlinks").json()}
+                self.assertEqual(backlinks, {hub, gamedev})
+
+                related = client.get(f"/api/block-documents/{toolbox}/related").json()
+                found = {r["note"]["id"]: r for r in related}
+                self.assertNotIn(hub, found)  # it matched only through the link
+                self.assertIn(other, found)
+                # Still related through its other paragraph, shown with that paragraph.
+                self.assertIn(gamedev, found)
+                self.assertIn("to try", found[gamedev]["matched_block_text"])
+
     def test_cached_related_lists_take_in_edits_to_other_notes_without_a_full_pass(self) -> None:
         from app import embeddings, main, search
 

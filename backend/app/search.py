@@ -69,9 +69,9 @@ def related_notes(note_id: str, k: int = 5, block_id: str | None = None) -> list
         if cached.corpus is corpus:
             entry = cached
         elif cached.calibration is not None:
-            entry = _patched(cached, corpus, note_id)
+            entry = _patched(cached, corpus, note_id, _linking_blocks(db_path, note_id))
     if entry is None:
-        entry = _related(corpus, note, block_id, query, state)
+        entry = _related(corpus, note, block_id, query, state, _linking_blocks(db_path, note_id))
     if state is not None and entry is not cached:
         with _related_lock:
             _related_cache[key] = entry
@@ -80,7 +80,27 @@ def related_notes(note_id: str, k: int = 5, block_id: str | None = None) -> list
     return _results(entry.matches, k)
 
 
-def _related(corpus, note, block_id: str | None, query: str | None, state) -> _Related:
+def _linking_blocks(db_path, note_id: str) -> frozenset[str]:
+    """Paragraphs of other notes that link to this note or to one of its blocks.
+
+    Related notes leave them out: a paragraph that names the note (its title as a
+    link) always looks related, and the note that holds it is already among the
+    backlinks. A note that links here is still related when the rest of it is.
+    """
+
+    with block_store.connection_scope(db_path) as connection:
+        rows = connection.execute(
+            """SELECT source_block_id FROM document_refs WHERE target_document_id = ?
+               UNION
+               SELECT refs.source_block_id FROM block_refs AS refs
+                 JOIN blocks AS target ON target.id = refs.target_block_id
+                WHERE target.document_id = ?""",
+            (note_id, note_id),
+        ).fetchall()
+    return frozenset(str(row[0]) for row in rows)
+
+
+def _related(corpus, note, block_id: str | None, query: str | None, state, linking: frozenset[str]) -> _Related:
     """Score the note (or one of its paragraphs) against every other note's paragraphs."""
 
     # Scored as the embedding index sees them (title + paragraph, see corpus.Note.documents).
@@ -89,6 +109,7 @@ def _related(corpus, note, block_id: str | None, query: str | None, state) -> _R
         for document_id, other in sorted(corpus.notes.items())
         if document_id != note.document_id
         for doc in other.documents()
+        if doc[0] not in linking
     ]
     texts = None
     if block_id is None:
@@ -103,12 +124,12 @@ def _related(corpus, note, block_id: str | None, query: str | None, state) -> _R
         # In corpus order, so ties resolve as before.
         for bid, document_id, _, text in corpus:
             score = scores.get(bid)
-            if score is not None and document_id != note.document_id:
+            if score is not None and document_id != note.document_id and bid not in linking:
                 _keep_best(matches, document_id, score, bid, text)
     return _Related(corpus, state, note, query, texts, calibration, matches)
 
 
-def _patched(cached: _Related, corpus, note_id: str) -> _Related | None:
+def _patched(cached: _Related, corpus, note_id: str, linking: frozenset[str]) -> _Related | None:
     """``cached`` brought up to ``corpus`` by rescoring only the notes that changed."""
 
     changed = corpus_store.changed_between(cached.corpus, corpus)
@@ -117,11 +138,13 @@ def _patched(cached: _Related, corpus, note_id: str) -> _Related | None:
     rows = [
         row for document_id in sorted(changed) if document_id in corpus.notes
         for row in corpus.notes[document_id].rows
+        if row[0] not in linking
     ]
     scores = relevance.rescore(
         [
             doc for document_id in sorted(changed) if document_id in corpus.notes
             for doc in corpus.notes[document_id].documents()
+            if doc[0] not in linking
         ],
         cached.calibration,
         query=cached.query,
