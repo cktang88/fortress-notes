@@ -113,7 +113,7 @@ relative paths are relative to `backend/`). Template:
 | `NOTES_DIR` | `../notes` | Database, Markdown mirror, pictures, backups and embedding index |
 | `OPENROUTER_API_KEY` | — | Needed for Ask |
 | `ASK_MODEL` | `anthropic/claude-haiku-5.5` | OpenRouter model for Ask |
-| `ASK_REASONING_EFFORT` | `none` | Reasoning effort for `ASK_MODEL` (empty: the model's default) |
+| `ASK_REASONING_EFFORT` | `none` | Reasoning effort for `ASK_MODEL` (empty: the model's default; `meta/` models get `low` instead of `none`) |
 | `EMBEDDINGS_ENABLED` | `true` | ColBERT search and related notes (off: keyword matching) |
 | `COLBERT_MODEL` | `lightonai/Agent-ModernColBERT` | Late-interaction model |
 | `COLBERT_REVISION` | pinned commit | Model repository commit ([docs/dependencies.md](docs/dependencies.md)) |
@@ -132,6 +132,36 @@ relative paths are relative to `backend/`). Template:
 
 The app sets `FORTRESS_TOKEN` and `FORTRESS_PARENT_PID` in the backend's
 environment; `FORTRESS_ALLOWED_HOSTS` adds `Host` names accepted without a token.
+
+### Model
+
+Ask uses `anthropic/claude-haiku-5.5` (reasoning `none`, `provider.sort: latency`).
+To try Meta's muse-ember, set `ASK_MODEL=meta/muse-ember-1.1:free`; for `meta/` models
+the backend routes to Meta first (`provider.order: ["meta"]`, fallbacks allowed) and
+sends effort `low` instead of `none` (muse-ember rejects reasoning off). `max_tokens` is
+2000 for both (Haiku never used more than ~250).
+
+Eval 2026-12-09, `backend/scripts/bench.py --ask 1`: 300 generated notes, 18 questions
+(14 with a known answer, 4 vague or not in the notes), one run per model:
+
+| Model (effort) | n | expected fact | right status | per call, median | output tokens, median |
+|---|---|---|---|---|---|
+| claude-haiku-5.5 (none) | 18 | 14/14 | 17/18 | 1.13 s | 96 |
+| muse-ember-1.1:free (low) | 18 | 14/14 | 18/18 * | 1.31 s | 239 (156 reasoning) |
+
+\* The bench reported 17/18 for muse: on "capital of Australia" it spent the old 600-token
+cap reasoning and returned nothing, which the eval wrapper's JSON stub turned into an
+error; the real app reports that as "not found". The muse row used the 600-token cap and
+no provider pinning, not the shipped settings. Haiku's miss: "not found" on "Who
+recommended adding smoked paprika?", where any name was acceptable.
+
+Review: with the shipped muse settings, not-found questions took 2.5-3.0 s on muse vs
+~1.3 s on Haiku against Ask's 3 s budget, and about 1 call in 20 overran it. The 18
+questions are at ceiling; the better set in `backend/tests/fixtures/search_eval/` (77
+notes, 109 queries) wasn't used. Haiku stays the default for the 3 s budget.
+
+muse-ember-1.1:free is free only until Dec 15 2026 and limited to 20 req/min and
+1000 req/day; Haiku 5.5 costs $0.10/$0.50 per M input/output tokens.
 
 ## Architecture
 

@@ -90,9 +90,18 @@ async def chat_json_stream(
         "stream": True,
     }
     if fast:
-        payload["provider"] = {"sort": "latency"}
-        payload["max_tokens"] = 600
+        # muse-ember: Meta's own endpoint is the fastest; still fall back if it's down.
+        payload["provider"] = (
+            {"order": ["meta"], "allow_fallbacks": True}
+            if model.startswith("meta/")
+            else {"sort": "latency"}
+        )
+        # Reasoning tokens count against this: muse-ember at effort "low" spends
+        # 100-600 before answering, so 600 left some replies empty.
+        payload["max_tokens"] = 2000
         payload["temperature"] = 0
+    if reasoning_effort == "none" and model.startswith("meta/"):
+        reasoning_effort = "low"  # muse-ember always reasons: "none" is a 400 error
     if reasoning_effort:
         payload["reasoning"] = {"effort": reasoning_effort, "exclude": True}
     headers = {

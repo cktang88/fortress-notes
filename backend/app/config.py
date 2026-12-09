@@ -37,9 +37,12 @@ class Settings(BaseSettings):
     # questions, streamed): Mercury 3 p50 0.90 s / p95 1.08 s; Gemini 2.5 Flash Lite
     # 1.03 / 1.74 s; GPT-4.1 nano, Claude Haiku 5.5, Gemini 3.1 Flash Lite 1.3-1.5 s
     # p50; same answers found. (GLM 5.3 Flash always reasons and takes 3-4 s.)
+    # 2026-12-09: Haiku 5.5 kept as default; meta/muse-ember-1.1:free is opt-in
+    # (slower on not-found questions against the 3 s budget; README "Model").
     ask_model: str = "anthropic/claude-haiku-5.5"
     # OpenRouter reasoning effort for ASK_MODEL ("none", "minimal", "low"...; empty
-    # leaves the model's default). Reasoning models need "none" to stay fast.
+    # leaves the model's default). Reasoning models need "none" to stay fast; meta/
+    # models can't turn reasoning off, so llm.py sends "low" for them instead.
     ask_reasoning_effort: str = "none"
     embeddings_enabled: bool = True
     colbert_model: str = COLBERT_MODEL
